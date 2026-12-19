@@ -183,4 +183,10 @@ def run():
 if __name__=='__main__':
     os.umask(0o077)
     mac.DATA.mkdir(exist_ok=True)
+    import fcntl
+    one=(mac.DATA/'menubar.lock').open('a')
+    try: fcntl.flock(one,fcntl.LOCK_EX|fcntl.LOCK_NB)      # held until this process ends: only one menu bar
+    except BlockingIOError:
+        progress.notify('이미 실행 중 · 화면 위 메뉴 막대의 IC를 누르세요')
+        sys.exit(0)
     run()
