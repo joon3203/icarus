@@ -6,7 +6,7 @@ from unittest.mock import patch
 from urllib.parse import urlsplit,parse_qs
 import numpy as np
 import daily,daily_model as dm,matrix as mx,sec
-from broker import Auth
+from toss import Auth
 DAYS=[d for d in (date(2024,1,1)+timedelta(i) for i in range(1200)) if d.weekday()<5][:700]
 def prices(n,seed):
     r=np.random.default_rng(seed);x=r.normal(0,.015,(len(DAYS),n));return 20*np.cumprod(1+x,0)
@@ -35,7 +35,7 @@ def fake_pipeline():
 class Daily(unittest.TestCase):
     def setUp(self):
         self.tmp=tempfile.TemporaryDirectory();self.d=Path(self.tmp.name)
-        for p in [patch('daily.DIR',self.d),patch('daily.last_session',lambda m,now=None:DAYS[-1].isoformat()),patch('night.time.sleep'),
+        for p in [patch('daily.DIR',self.d),patch('daily.last_session',lambda m,now=None:DAYS[-1].isoformat()),patch('toss.time.sleep'),
                   patch('matrix.HOLDS',(5,10)),patch('matrix.TOPS',(5,)),patch('daily.MARKETS',{k:dict(v,size=30) for k,v in daily.MARKETS.items()})]:
             p.start();self.addCleanup(p.stop)
     def tearDown(self): self.tmp.cleanup()
@@ -43,10 +43,10 @@ class Daily(unittest.TestCase):
         (self.d/market).mkdir(parents=True,exist_ok=True);(self.d/market/'bars.json').write_text(json.dumps(bars(c,syms)))
         (self.d/market/'names.json').write_text(json.dumps({s:'이름'+s for s in syms},ensure_ascii=False))
     def test_collect_drops_partial_session_and_falls_back(self):
-        with patch('night.call',Toss(prices(40,1),US,partial=True)):
+        with patch('toss.call',Toss(prices(40,1),US,partial=True)):
             data=daily.collect(daily.Api(Auth('k')),lambda *a:None,'US')
         self.assertEqual(max(max(x) for x in data.values()),DAYS[-1].isoformat())
-        with patch('night.call',Toss(prices(30,2),KR)):
+        with patch('toss.call',Toss(prices(30,2),KR)):
             data=daily.collect(daily.Api(Auth('k')),lambda *a:None,'KR')
         self.assertEqual(len(data),30)
     def test_matrix_end_to_end(self):
@@ -96,7 +96,7 @@ class Daily(unittest.TestCase):
             seen.extend(b['symbol'] for b in briefs)
             top=[b['symbol'] for b in briefs[:5]];last=briefs[-1]['symbol']   # sink the top five, lift the last
             return {b['symbol']:dict(stance=2 if b['symbol']==last else -2 if b['symbol'] in top else 0,reason='r',links=['https://www.sec.gov/x'],confidence=.5) for b in briefs}
-        with patch('daily.find_claude',lambda:'/bin/claude'),patch('ai.judge',judge),patch('matrix.chronos',lambda *a,**k:None):
+        with patch('ai.client',lambda:object()),patch('ai.judge',judge),patch('matrix.chronos',lambda *a,**k:None):
             daily.analyze(lambda *a:None,news=True)
         e=[x for x in json.loads((self.d/'matrix'/'ledger.json').read_text()) if x['app']=='US'][-1]
         self.assertTrue(e['ai']);self.assertEqual(len(seen),len(set(seen)))
@@ -157,3 +157,4 @@ class Daily(unittest.TestCase):
         self.assertEqual(daily.sessions('2026-12-18',3),['2026-12-21','2026-12-22','2026-12-23'])
 mx._real_chronos=mx.chronos;daily._real_last=daily.last_session
 if __name__=='__main__': unittest.main()
+

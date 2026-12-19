@@ -22,7 +22,7 @@ def save():
     print('토스 WTS 설정 → Open API의 값을 붙여넣으세요. 맥 키체인에만 저장되고 파일에는 남지 않습니다.')
     i=getpass.getpass('Client ID: ').strip();s=getpass.getpass('Client secret: ').strip()
     if not i or not s: sys.exit('비어 있어 저장하지 않음')
-    k.set_password(SERVICE,'client_id',i);k.set_password(SERVICE,'client_secret',s);print('저장 완료 · 삭제는 시작 메뉴 5번')
+    k.set_password(SERVICE,'client_id',i);k.set_password(SERVICE,'client_secret',s);print('저장 완료 · 삭제는 앱의 토스 키 삭제')
 def forget():
     k=_kr()
     for a in ('client_id','client_secret'):
@@ -38,7 +38,7 @@ def account():
     except Exception: return None
 def link():
     """Pick which Toss account's holdings the daily run may read (read-only)."""
-    from broker import accounts
+    from toss import accounts
     k=_kr()
     if not k: sys.exit('keyring 설치 필요')
     ids=accounts(auth().key)
@@ -46,7 +46,7 @@ def link():
     pick=ids[0] if len(ids)==1 else input(f'보유 종목을 읽을 계좌 번호(accountSeq) {ids}: ').strip()
     if pick not in ids: sys.exit('목록에 없는 값')
     k.set_password(SERVICE,'account',pick)
-    print('연결 완료 · 매일 판단 때 이 계좌의 보유 종목을 읽기만 합니다(주문 기능 없음) · 해제는 시작 메뉴 9번')
+    print('연결 완료 · 매일 판단 때 이 계좌의 보유 종목을 읽습니다. 수동 주문 메뉴는 이 계좌로 수동 실주문이 가능합니다 · 해제는 앱에서 계좌 연결 해제')
 def unlink():
     k=_kr()
     try: k.delete_password(SERVICE,'account')
@@ -54,35 +54,34 @@ def unlink():
     print('보유 종목 연결 해제')
 def auth():
     """An Auth from the Keychain, or the interactive login when nothing is saved."""
-    from broker import Auth,login
+    from toss import Auth,login
     got=saved()
     if not got and not sys.stdin.isatty():
-        sys.exit('로그인 정보 없음 · 서버는 server/icarus.env 에 ICARUS_TOSS_ID·ICARUS_TOSS_SECRET, 맥은 시작 메뉴 4번')
+        sys.exit('로그인 정보 없음 · 서버는 server/icarus.env 에 ICARUS_TOSS_ID·ICARUS_TOSS_SECRET, 맥은 앱에서 토스 키 등록')
     if not got: return login()
     a=Auth('',*got);a.issue();return a
 def plist(hour,minute):
     import os
     here=Path(__file__).resolve().parent;py=here/'.venv'/'bin'/'python';path=os.environ.get('PATH','/usr/bin:/bin')
-    return f'''<?xml version="1.0" encoding="UTF-8"?>
-<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
-<plist version="1.0"><dict>
-<key>Label</key><string>{LABEL}</string>
-<key>ProgramArguments</key><array><string>/usr/bin/caffeinate</string><string>-is</string><string>{py}</string><string>{here/'daily.py'}</string><string>--auto</string><string>--quiet</string></array>
-<key>EnvironmentVariables</key><dict><key>PATH</key><string>{path}</string></dict>
-<key>WorkingDirectory</key><string>{here}</string>
-<key>StartCalendarInterval</key><array>{''.join(f'<dict><key>Weekday</key><integer>{d}</integer><key>Hour</key><integer>{hour}</integer><key>Minute</key><integer>{minute}</integer></dict>' for d in range(1,6))}</array>
-<key>StandardOutPath</key><string>{here/'daily'/'auto.log'}</string><key>StandardErrorPath</key><string>{here/'daily'/'auto.log'}</string>
-</dict></plist>'''
+    import plistlib
+    log=str(here/'daily'/'auto.log')
+    return plistlib.dumps(dict(Label=LABEL,ProgramArguments=['/usr/bin/caffeinate','-is',str(py),str(here/'daily.py'),'--auto','--quiet'],
+        EnvironmentVariables=dict(PATH=path),WorkingDirectory=str(here),Umask=63,
+        StartCalendarInterval=[dict(Weekday=d,Hour=hour,Minute=minute) for d in range(1,6)],
+        StandardOutPath=log,StandardErrorPath=log)).decode()
+
 def schedule(on=True,hour=22,minute=40):
     """Weekdays at 22:40 Korean time: after the Korean close, before the US open. The Mac must be awake then."""
     f=Path.home()/'Library'/'LaunchAgents'/f'{LABEL}.plist'
+    if on and not saved(): sys.exit('토스 키를 먼저 등록하세요')
     subprocess.run(['launchctl','unload',str(f)],capture_output=True)
     if not on:
         f.unlink(missing_ok=True);return print('자동 실행 해제')
-    if not saved(): sys.exit('먼저 로그인 정보를 키체인에 저장하세요 (시작 메뉴 4번)')
+    if not saved(): sys.exit('먼저 로그인 정보를 키체인에 저장하세요 (앱에서 토스 키 등록)')
     (Path(__file__).parent/'daily').mkdir(exist_ok=True);f.parent.mkdir(parents=True,exist_ok=True);f.write_text(plist(hour,minute))
     subprocess.run(['launchctl','load',str(f)],check=True)
     print(f'평일 {hour}:{minute:02d} 자동 실행 등록 · 그 시간에 맥이 켜져 있어야 함 · 기록 daily/auto.log')
 if __name__=='__main__':
     a=sys.argv[1:2]
     {'save':save,'forget':forget,'link':link,'unlink':unlink,'on':lambda:schedule(True),'off':lambda:schedule(False)}.get(a[0] if a else '',lambda:print('save|forget|on|off'))()
+

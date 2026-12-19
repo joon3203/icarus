@@ -1,5 +1,7 @@
 numpy
 scikit-learn
 keyring
-websockets==16.0
 chronos-forecasting
+
+exchange-calendars
+pyobjc-framework-Cocoa; sys_platform == 'darwin'

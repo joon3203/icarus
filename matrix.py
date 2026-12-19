@@ -152,6 +152,8 @@ def backtest(markets,forecasts=None,log=print):
                     sel=evaluate(markets,app,sc,cut[0],cut[1],H,k,rng);tst=evaluate(markets,app,sc,cut[1],end,H,k,rng)
                     if sel: rows.append(dict(app=app,cand=cand,H=H,k=k,select=sel,test=tst,calib=cal))
             for k in TOPS: rows+=adaptive([r for r in rows if r['app']==app and r['H']==H and r['k']==k],rng)
+        import progress
+        progress.stage('과거 검증',f'보유 {H}일 조건 검증 완료')
         log(f'보유 {H}일 검증 완료')
     return cut,rows
 
@@ -262,3 +264,4 @@ def chronos(markets,dates_every=5,model='amazon/chronos-bolt-small',ctx=256,log=
                 A[t,gap]=A[t-1,gap]
         out[n]={**F,'today':today};log(f'{n} 오픈소스 예측 {len(days)}일')
     return out
+

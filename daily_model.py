@@ -112,3 +112,4 @@ def choose(out):
     sel=[r for r in out if r['part']=='select' and 'model' in r]
     best=max(sel,key=lambda r:r['model']['excess'])
     return dict(H=best['H'],k=best['k'])
+

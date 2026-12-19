@@ -57,3 +57,4 @@ def events(dates,syms,filings):
 def evidence(filings,day,n=6):
     """Latest filings dated on or before `day`, for the written record of a decision."""
     return [dict(date=d,form=f,items=i,url=u) for d,f,i,u in filings if d<=day][-n:]
+

@@ -1,7 +1,7 @@
 """Read-only view of the stocks held in one Toss account (US and Korea), and the model's verdict on each.
 Nothing here can place an order: the only calls are GET accounts and GET holdings."""
 import math,re
-from broker import BASE,call
+from toss import BASE,call
 KR_CODE=re.compile(r'A?([0-9A-Z]{6})')
 
 def read(key,account):
@@ -29,3 +29,4 @@ def verdict(rank,total):
     p=(rank+.5)/total
     for hi,code,label in BANDS:
         if p<hi: return p,code,label
+

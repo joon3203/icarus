@@ -10,3 +10,4 @@ echo "===== $(date '+%F %T') 시작" >> daily/auto.log
 code=$?
 echo "===== $(date '+%F %T') 종료 (코드 $code)" >> daily/auto.log
 exit $code
+

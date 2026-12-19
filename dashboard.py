@@ -22,6 +22,20 @@ def spark(vals,w=260,h=56):
     return f'<svg viewBox="0 0 {w} {h}" class="spark"><line x1="0" x2="{w}" y1="{z:.1f}" y2="{z:.1f}" class="zero"/><polyline points="{pts}" class="{tone(c[-1])}"/></svg>'
 def rank(o): return '—' if not o else f'{o["rank"]}/{o["of"]}<small>상위 {o["top"]:.0f}%</small>'
 CODES={'buy':'up','hold':'flat','watch':'flat','sell':'down','none':''}
+def research(x):
+    v=x.get('research') or {}
+    if not v: return '<p class="meta">AI 사용 기록 없음 · 분석 설정과 로그인 확인</p>'
+    n=sum(bool((p.get('ai') or {}).get('links')) for p in x['picks'])
+    return (f'<p class="meta">{e(v["model"])} · 출처 확인 {n}/{len(x["picks"])}종목 · 실행 누적 요청 {v["calls"]}/{v["limit"]}'
+            f' · 검색 {v["searches"]} · {e(v["failure"])}</p>')
+
+def paired(x):
+    v=x.get('paired')
+    if not v: return ''
+    return (f'<p class="meta">저변동성 비교 · {e(v["status"])} · 완료 {v["done"]}/{v["total"]}기간'
+            f' · 비용 후 시장 대비 정량 {pct(v.get("base_net"))} / 저변동 {pct(v.get("low_net"))}'
+            f' · 차이 {pct(v.get("delta")).replace("%","%p")} · 탐색용</p><p class="meta">최근 고정 저변동 후보 · {e(v.get("symbols","대기"))}</p>')
+
 def held(x):
     rows=x.get('holdings') or []
     if not rows: return ''
@@ -29,11 +43,11 @@ def held(x):
     for h in rows:
         o=h.get('odds') or {};v=h.get('ai') or {};st=v.get('stance')
         links=''.join(f'<a href="{e(u)}" target="_blank" rel="noopener noreferrer">출처</a>' for u in v.get('links',[])[:2] if str(u).startswith('https://'))
-        body+=f'''<tr><td><span class="mk">{e(h["market"])}</span></td><td class="sym">{e(h["symbol"])}</td><td>{e(h.get("name",""))}</td>
-<td class="num">{h["qty"]:g}</td><td class="num {tone(h.get("ret"))}">{pct(h.get("ret"))}</td><td class="num">{rank(o)}</td>
-<td class="num">{pct(o.get("win"),1,False)}</td><td><span class="ai {CODES.get(h["code"],"")}">{e(h["label"])}</span></td><td>{'—' if st is None else f'{st:+d}'}</td>
-<td class="when">{e(h.get("when",""))}</td><td><div class="sum">{e(str(v.get("reason",""))[:140])} {links}</div></td></tr>'''
-    return f'''<h4>보유 종목</h4><table class="picks"><thead><tr><th>시장</th><th>종목</th><th>이름</th><th>수량</th><th>평가 수익률</th><th>오늘 순위</th><th>과거 승률</th><th>모델 신호</th><th>AI</th><th>언제</th><th>AI 근거</th></tr></thead><tbody>{body}</tbody></table>
+        body+=f'''<tr><td><span class="mk">{e(h["market"])}</span> <span class="sym">{e(h["symbol"])}</span><small>{e(h.get("name",""))} · {h["qty"]:g}주</small></td>
+<td class="num {tone(h.get("ret"))}">{pct(h.get("ret"))}</td><td class="num">{pct(o.get("win"),1,False)}<small>{rank(o)}</small></td>
+<td><span class="ai {CODES.get(h["code"],"")}">{e(h["label"])}</span><small>{e(h.get("when",""))}</small></td><td><span class="ai">{'—' if st is None else f'{st:+d}'}</span></td>
+<td>{f'<details><summary>{e(str(v.get("reason",""))[:50])}</summary><div class="sum">{e(str(v.get("reason",""))[:140])} {links}</div></details>' if v.get("reason") else '<span class="muted">—</span>'}</td></tr>'''
+    return f'''<h4>보유 종목</h4><table class="picks"><thead><tr><th>종목</th><th>평가 수익률</th><th>과거 승률<small>오늘 순위</small></th><th>신호</th><th>AI</th><th>근거</th></tr></thead><tbody>{body}</tbody></table>
 <p class="meta">규칙(미리 정함): 오늘 순위 상위 20% 보유 유지·추가 매수 후보 · 20~50% 보유 유지 · 50~80% 중립·매도 검토 · 하위 20% 매도 후보. 순위 대상(거래대금·가격 조건) 밖 종목은 판단하지 않음.</p>'''
 def write(cfg,ledger,markets,path):
     apps=[a for a in ('US','KR','ALL') if a in cfg['apps']]
@@ -55,6 +69,12 @@ def write(cfg,ledger,markets,path):
 <div><dt>실시간 {len(live)}회</dt><dd class="{tone(sum(lx)/len(lx) if lx else None)}">{pct(sum(lx)/len(lx) if lx else None)}</dd></div></dl>
 <p class="why">{why} · 시험 {pct(t.get('excess_ci',[None])[0])} ~ {pct((t.get('excess_ci') or [None,None])[1])} · {p['frozen']} 고정</p>
 {aiq}{spark(lx)}</article>'''
+    # one-glance summary: verdict and top three per market
+    glance=''
+    for a in apps:
+        p=cfg['apps'][a];title,cls,why=verdict(p);cur=[x for x in ledger if x['app']==a]
+        top=', '.join(e(x['symbol'] if x.get('market')=='US' or not x.get('name') else str(x['name'])[:8]) for x in (cur[-1]['picks'][:3] if cur else [])) or '—'
+        glance+=f'<div class="g"><span class="gm">{APPS[a]}</span><span class="tag {cls}">{title}</span><span class="gt">상위 3 · <b>{top}</b></span></div>'
     # matrix: candidate x application, best select-period (H,k) per cell, its test result
     rows=''
     for c,label in CANDS.items():
@@ -81,14 +101,14 @@ def write(cfg,ledger,markets,path):
             fl=''.join(f'<a href="{e(f["url"])}" target="_blank" rel="noopener noreferrer">{e(f["form"])} {e(f["date"][5:])}</a>' for f in p.get('filings',[])[-3:] if str(f.get('url','')).startswith('https://'))
             q='' if p.get('in_quant',True) else '<span class="newin" title="정량 순위로는 밖이었는데 AI 판단으로 들어옴">AI로 편입</span>'
             o=p.get('odds') or {}
-            body+=f'''<tr><td class="n">{n}</td><td><span class="mk">{p["market"]}</span></td><td class="sym">{e(p["symbol"])}{q}</td><td>{e(p.get("name",""))}</td>
-<td class="num">{rank(o)}</td><td class="num {tone((o.get('win') or 50)-50)}">{pct(o.get('win'),1,False)}<small>{pct(o.get('excess'))}</small></td><td><span class="ai {cls}">{badge}</span></td>
-<td class="when">{e(p.get("buy_on","—"))}<small>시가 매수</small></td><td class="when">{e(p.get("sell_on","—"))}<small>시가 매도</small></td>
-<td><div class="sum">{e(str(v.get("reason",""))[:160])} {links}</div>{f'<div class="fl">{fl}</div>' if fl else ''}</td></tr>'''
+            body+=f'''<tr><td class="n">{n}</td><td><span class="mk">{p["market"]}</span> <span class="sym">{e(p["symbol"])}</span>{q}<small>{e(p.get("name",""))}</small></td>
+<td class="num {tone((o.get('win') or 50)-50)}">{pct(o.get('win'),1,False)}<small>{rank(o)}</small></td><td><span class="ai {cls}" title="AI 판단 -2~+2">{badge}</span></td>
+<td class="when">{e(p.get("buy_on","—"))} → {e(p.get("sell_on","—"))}<small>{e(p.get("timing","모의 시가 기준"))}</small></td>
+<td>{f'<details><summary>{e(str(v.get("reason",""))[:60]) or "근거 보기"}</summary><div class="sum">{e(str(v.get("reason",""))[:200])} {links}</div>{f"<div class=fl>{fl}</div>" if fl else ""}</details>' if (v.get("reason") or fl) else '<span class="muted">—</span>'}</td></tr>'''
         out=[q for q in x.get('quant',[]) if not any(p['symbol']==q['symbol'] and p['market']==q['market'] for p in x['picks'])]
-        if out: body+=f'<tr class="veto"><td class="n">제외</td><td colspan="9">정량 순위엔 있었지만 AI 판단으로 빠짐: {e(", ".join(q["market"]+" "+q["symbol"] for q in out))}</td></tr>'
+        if out: body+=f'<tr class="veto"><td class="n">제외</td><td colspan="5">정량 순위엔 있었지만 AI 판단으로 빠짐: {e(", ".join(q["market"]+" "+q["symbol"] for q in out))}</td></tr>'
         picks+=f'''<section class="panel p{a}"><p class="meta">{e(x.get("state",""))} → {e(CANDS.get(x.get("active",x["cand"]),x.get("active","")))} · {x["H"]}일 보유 · 기준일 {x["key"]} 종가 → 다음 시가 가정 · 생성 {x["made_at"].replace("T"," ")}</p>
-<table class="picks"><thead><tr><th>#</th><th>시장</th><th>종목</th><th>이름</th><th>오늘 순위</th><th title="시험 구간에서 같은 순위대(상위 10% 단위) 종목이 보유 기간 동안 비용 차감 후 시장 평균을 이긴 비율 · 아래 작은 글씨는 평균 초과수익">과거 승률</th><th>AI</th><th>매수</th><th>매도</th><th>AI 근거 · 공시</th></tr></thead><tbody>{body}</tbody></table>{held(x)}</section>'''
+<table class="picks"><thead><tr><th>#</th><th>종목</th><th title="시험 구간에서 같은 순위대 종목이 보유 기간 동안 비용 차감 후 시장 평균을 이긴 비율. 50%면 동전 던지기">과거 승률<small>오늘 순위</small></th><th>AI</th><th>모의 매수 → 매도</th><th>근거</th></tr></thead><tbody>{body}</tbody></table>{held(x)}<details class="more"><summary>이 판단의 세부 기록</summary>{research(x)}{paired(x)}</details></section>'''
     css_tabs=''.join(f'#t{a}:checked~.panel.p{a}{{display:block}}#t{a}:checked+label{{color:var(--ink);border-color:var(--ink)}}' for a in apps)
     html=f'''<!doctype html><html lang="ko"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>ICARUS · 일일 판단</title>
 <style>
@@ -132,19 +152,31 @@ thead th{{font-size:12px;font-weight:600;color:var(--soft);border-bottom:1px sol
 .warn{{font-size:13px;color:var(--soft);background:var(--card);border:1px solid var(--line);border-left:3px solid var(--neg);border-radius:8px;padding:10px 14px;margin:0 0 6px}}
 td small{{display:block;color:var(--soft);font-size:11px;font-family:-apple-system,sans-serif}}.when{{font:600 13px var(--mono);white-space:nowrap}}
 h4{{margin:22px 12px 4px;font-size:14px}}
+details.more{{margin:14px 6px 10px}}details.more>summary,td details>summary{{cursor:pointer;color:var(--accent);font-size:13px}}
+td details>summary{{font-size:12px;color:var(--soft);max-width:300px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}}
+.glance{{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:10px;margin-top:22px}}
+.g{{display:flex;align-items:center;gap:10px;background:var(--card);border:1px solid var(--line);border-radius:12px;padding:12px 14px;flex-wrap:wrap}}
+.gm{{font-weight:700}}.gt{{color:var(--soft);font-size:13px}}.gt b{{color:var(--ink);font-family:var(--mono)}}
+th small{{display:block;font-weight:400}}
 footer{{margin-top:48px;color:var(--soft);font-size:12.5px;border-top:1px solid var(--line);padding-top:16px}}
-@media(max-width:760px){{.picks td:nth-child(4),.picks th:nth-child(4),.picks td:nth-child(10),.picks th:nth-child(10){{display:none}}}}
+@media(max-width:760px){{.picks td:nth-child(6),.picks th:nth-child(6){{display:none}}}}
 </style>
 <main>
-<div class="top"><div><h1>ICARUS <em>일일 판단</em></h1><p class="note">모의 전용 · 주문 기능 없음 · {datetime.now().strftime("%Y-%m-%d %H:%M")} 생성</p></div><div>{head}</div></div>
+<div class="top"><div><h1>ICARUS <em>일일 판단</em></h1><p class="note">3.0 · AI: Claude · 모의 연구 · {datetime.now().strftime("%Y-%m-%d %H:%M")} 생성</p></div><div>{head}</div></div>
+<!--manual--><!--endmanual-->
+<section class="glance">{glance}</section>
 <h2>오늘의 추천</h2>
-<p class="warn">모델 신호이고 투자 조언이 아닙니다. 아래 판정에서 보듯 아직 어떤 전략도 비용 차감 후 시장을 확실히 이긴다는 근거가 없습니다. '과거 승률'은 같은 순위대 종목이 시험 구간에서 실제로 시장을 이긴 비율이라 50% 근처면 동전 던지기 수준입니다. 매수·매도 날짜는 주말만 뺀 날짜라 휴장일이면 다음 거래일입니다.</p>
+<p class="warn">모델 신호이고 투자 조언이 아닙니다. 아래 판정에서 보듯 아직 어떤 전략도 비용 차감 후 시장을 확실히 이긴다는 근거가 없습니다. '과거 승률'은 같은 순위대 종목이 시험 구간에서 실제로 시장을 이긴 비율이라 50% 근처면 동전 던지기 수준입니다. 예정일은 거래소 달력 기준입니다. 임시 휴장과 시점 경과를 확인하세요.</p>
 <div class="tabs">{tabs}{picks}</div>
 <h2>적용 시장별 판정</h2><div class="cards">{cards}</div>
-<h2>학습 범위 × 적용 시장</h2>{matrix}
-<p class="note">숫자는 시험 구간의 기간당 시장 대비 초과수익(비용 차감). 작은 글씨는 선택 구간 값과 그 칸에서 고른 보유 일수/종목 수. 파란 선이 각 시장에 고정된 전략. 기준선(모멘텀·무작위)은 선택 대상이 아님.</p>
+<details class="more"><summary>연구 상세 · 학습 범위 × 적용 시장</summary>{matrix}
+<p class="note">숫자는 시험 구간의 기간당 시장 대비 초과수익(비용 차감). 작은 글씨는 선택 구간 값과 그 칸에서 고른 보유 일수/종목 수. 파란 선이 각 시장에 고정된 전략. 기준선(모멘텀·무작위)은 선택 대상이 아님.</p></details>
 
-<footer>정량 모델이 후보를 고르고, AI(Claude)가 각 후보의 공시·뉴스를 직접 검색해 -2~+2로 판단합니다. AI 판단은 실제 검색 결과를 근거로 댈 때만 반영되고, 정량 점수 표준편차의 절반 × 판단만큼 순위를 움직입니다. AI는 과거 시험이 불가능해(이미 결과를 알 수 있음) 실시간 기록으로만 AI 반영과 정량만을 비교합니다. 판단 시점: 각 시장의 마지막 정규장 종가까지 반영 → 다음 시가 매수 → 보유 일수 뒤 시가 매도. 비용: 미국 왕복 0.25%, 한국 0.35%(매도세 0.20% 포함). 통합 적용은 환율을 반영하지 않습니다. 과거 검증은 선택 구간으로만 고르고 시험 구간은 결과만 봅니다.</footer>
+<footer>정량 모델이 후보를 고르고, Claude가 각 후보의 공시·뉴스를 직접 검색해 -2~+2로 판단합니다. AI 판단은 실제 검색 결과를 근거로 댈 때만 반영되고, 정량 점수 표준편차의 절반 × 판단만큼 순위를 움직입니다. AI는 과거 시험이 불가능해(이미 결과를 알 수 있음) 실시간 기록으로만 AI 반영과 정량만을 비교합니다. 판단 시점: 각 시장의 마지막 정규장 종가까지 반영 → 다음 시가 매수 → 보유 일수 뒤 시가 매도. 비용: 미국 왕복 0.25%, 한국 0.35%(매도세 0.20% 포함). 통합 적용은 환율을 반영하지 않습니다. 과거 검증은 선택 구간으로만 고르고 시험 구간은 결과만 봅니다.</footer>
 </main></html>'''
-    with open(path,'w',encoding='utf8') as f: f.write(html)
+    from pathlib import Path
+    tmp=Path(path).with_suffix('.html.tmp')
+    tmp.write_text(html,encoding='utf8')
+    tmp.replace(path)
     return path
+

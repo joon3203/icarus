@@ -15,7 +15,7 @@ echo "[3/5] 파이썬 가상환경과 의존성 (CPU 전용 torch)"
 python3 -m venv .venv
 .venv/bin/pip install -q --upgrade pip
 .venv/bin/pip install -q torch --index-url https://download.pytorch.org/whl/cpu
-.venv/bin/pip install -q -r requirements.txt
+.venv/bin/pip install -q -r requirements.txt   # pyobjc is mac-only and skipped here
 
 echo "[4/5] Claude Code (AI 판단용, 선택)"
 if ! command -v claude >/dev/null; then

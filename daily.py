@@ -10,9 +10,8 @@ from pathlib import Path
 from zoneinfo import ZoneInfo
 import numpy as np
 import daily_model as dm,matrix as mx
-import ai
-from broker import SYMBOL,KR_SYMBOL,find_claude
-from night import Api,NY
+import ai, forward, progress
+from toss import SYMBOL,KR_SYMBOL,Api,NY
 HERE=Path(__file__).parent;DIR=HERE/'daily';VERSION='adaptive-2'
 DAYS=760;AI_TOP=30
 # cost = round trip %: US 0.2 commission + 0.05 spread; KR 0.2 sell tax + 0.03 commission + 0.01 fees + 0.1 spread
@@ -58,10 +57,12 @@ def collect(api,say,market):
     stamp=home/'collected.txt';done=last_session(market)
     if data and stamp.exists() and stamp.read_text().strip()==done and '--refresh' not in sys.argv:
         say(f'{market} 일봉은 {done} 장까지 이미 받음');return data
+    label='미국 시세' if market=='US' else '한국 시세'
+    progress.stage(label,'종목 목록 조회')
     names,titles=listing(api,M)
     if not names: raise ValueError(f'{market} 종목 목록 없음')
     say(f'{market} 종목 {len(names):,}개 일봉 갱신 ({done} 장까지)');(home/'names.json').write_text(json.dumps(titles,ensure_ascii=False))
-    from night import us_day
+    from toss import us_day
     day=us_day if market=='US' else (lambda t:t[:10])
     def one(s):
         old={d:x for d,x in data.get(s,{}).items() if d<=done};have=max(old) if old else None
@@ -70,6 +71,8 @@ def collect(api,say,market):
     with ThreadPoolExecutor(6) as pool:
         for n,(s,x) in enumerate(pool.map(one,names),1):
             if x: data[s]=x
+            if n%25==0 or n==1 or n==len(names):
+                progress.stage(label,f'{n:,} / {len(names):,}종목 · {100*n/len(names):.1f}%')
             if n%500==0: say(f'{market} 일봉 {n:,}/{len(names):,}');store.write_text(json.dumps(data))
     store.write_text(json.dumps(data));stamp.write_text(done)
     return data
@@ -119,6 +122,7 @@ def outcome(markets,picks,H):
         if not m or p['decided_on'] not in m.dates: return None
         t=m.dates.index(p['decided_on'])
         if t+1+H>=len(m.dates): return None
+        if p['symbol'] not in m.syms: return None
         got.append(m.fwd[H][t][m.syms.index(p['symbol'])]-m.cost);mk.append(np.nanmean(m.fwd[H][t][m.ok[H][t]]))
     if not got: return None
     return dict(picks=round(float(np.nanmean(got)),4),universe=round(float(np.mean(mk)),4),excess=round(float(np.nanmean(got)-np.mean(mk)),4),
@@ -141,8 +145,9 @@ def analyze(say=print,news=True,held=None):
     """held: the linked account's holdings (holdings.read), or None."""
     import holdings as hd
     import sec
+    progress.stage('시세 정리','저장 자료 검토 및 특징 계산')
     markets,filings=load(say)
-    if not markets: return say('분석할 데이터 없음 · 먼저 3(미국) 또는 4(한국)로 수집')
+    if not markets: return say('분석할 데이터 없음 · 오늘 분석 시작으로 시세 수집 필요')
     home=DIR/'matrix';home.mkdir(parents=True,exist_ok=True);cfg_path=home/'config.json'
     cfg=json.loads(cfg_path.read_text()) if cfg_path.exists() else dict(version=VERSION,apps={})
     if cfg.get('version')!=VERSION:          # new rules: earlier frozen choices and their records are set aside, not mixed
@@ -154,7 +159,9 @@ def analyze(say=print,news=True,held=None):
     stale=[a for a in apps if a in cfg['apps'] and not any(r.get('calib') for r in cfg['apps'][a]['rows'])]
     if any(a not in cfg['apps'] for a in apps) or stale:
         say('과거 검증 중 (학습 범위 3 × 적용 시장 3 × 보유 기간 × 종목 수)' if not stale else '순위별 과거 승률 계산 중 · 고정된 전략 선택은 그대로')
+        progress.stage('모델 준비','Chronos 과거 예측 · 첫 실행은 시간이 걸릴 수 있습니다')
         fc=mx.chronos(markets,log=say)
+        progress.stage('과거 검증','시장별 전략 평가')
         cut,rows=mx.backtest(markets,fc,log=say)
         for a in apps:
             if a in cfg['apps']:                                             # frozen earlier: never re-chosen
@@ -164,33 +171,43 @@ def analyze(say=print,news=True,held=None):
             p=mx.choose(rows,a)
             if p: cfg['apps'][a]=dict(p,frozen=date.today().isoformat(),cut=cut,markets=sorted(markets),rows=[r for r in rows if r['app']==a])
         cfg_path.write_text(json.dumps(cfg,ensure_ascii=False,indent=1))
+    progress.stage("예측","고정 전략으로 오늘 순위 계산")
     fc=None
     if any(v['cand']=='chronos' or 'chronos' in v.get('map',{}).values() for v in cfg['apps'].values()): fc=mx.chronos(markets,dates_every=10**9,log=say)
     titles={n:json.loads((DIR/n/'names.json').read_text()) if (DIR/n/'names.json').exists() else {} for n in markets}
-    exe=find_claude() if news else None
-    if news and not exe: say('claude 명령을 찾지 못해 AI 판단 생략 · 정량 판단만 기록')
-    views={};stop=[False]
-    def brief(n,s,score):
-        m=markets[n];j=m.syms.index(s);c=m.P['c'][:,j]
-        r=lambda k:round(100*(c[-1]/c[-1-k]-1),2) if len(c)>k and np.isfinite(c[-1-k]) else None
-        f=sec.evidence(filings.get(s,[]),m.dates[-1],8) if n=='US' else []
-        return dict(symbol=s,name=titles[n].get(s,''),quant=round(score,3),ret_5d=r(5),ret_20d=r(20),ret_60d=r(60),
-            filings=[f"{x['date']} {x['form']} {x['items']}".strip() for x in f])
+    session=ai.client() if news else None
+    provider='정량 전용'
+    if isinstance(session,ai.Research):
+        if session.limit: provider='Claude'
+        else: session=None
+    elif news and not session and ai.settings()['mode']!='off' and ai.settings()['batches']:
+        progress.warn('Claude Code 없음 · 정량 전용')
+    progress.stage('종목 평가','후보 순위 계산',ai=provider)
+    if news and not session: say('AI 꺼짐 또는 인증 없음 · 정량 판단만 기록')
+    by_horizon={};stop=[False]
     def ask(n,cands,H,day):
-        todo=[(sc,s) for sc,mm,s in cands if mm==n and (n,s) not in views]
-        if not todo or not exe or stop[0]: return
+        todo=list(dict.fromkeys(s for _,mm,s in cands if mm==n and (n,s) not in views))
+        if not todo or not session or stop[0] or getattr(session,'failure',None): return
         try:
-            got=ai.judge(n,[brief(n,s,sc) for sc,s in todo],H,day,exe,say)
-            for _,s in todo: views[n,s]=got.get(s,dict(stance=0,reason='응답 없음',links=[],confidence=0))
+            got=ai.judge(n,[dict(symbol=s,name=titles[n].get(s,'')) for s in todo],H,day,session,say)
+            for s in todo: views[n,s]=got.get(s,dict(stance=0,reason='응답 없음',links=[],confidence=0))
         except ai.Stop as e: stop[0]=True;say(f'AI 판단 중지 · {e}')
-        except Exception as e: say(f'AI 판단 실패 {n} · {type(e).__name__}')
+        except Exception as e:
+            stop[0]=True
+            progress.warn('AI 응답 처리 중단')
+            session.failure='응답 처리 실패'
+            say(f'AI 판단 중단 {n} · {type(e).__name__}')
     ledger_path=home/'ledger.json';ledger=json.loads(ledger_path.read_text()) if ledger_path.exists() else []
     held=held or [];report=[]
     for a,pk in cfg['apps'].items():
         if any(n not in markets for n in (('US','KR') if a=='ALL' else (a,))): continue
+        views=by_horizon.setdefault(pk['H'],{})
         lead=markets['US' if a in ('US','ALL') else 'KR'];state=lead.regime[-1]
         active=pk.get('map',{}).get(state,pk['cand']) if pk['cand']=='adaptive' else pk['cand']
-        if active=='chronos' and not fc: say(f'{a}: 오늘 쓸 오픈소스 모델을 불러오지 못해 판단 생략');continue
+        progress.stage('종목 평가',{'US':'미국','KR':'한국','ALL':'통합'}[a]+' · 후보 순위 계산')
+        if active=='chronos' and not fc:
+            progress.warn(a+' 모델 사용 불가')
+            say(f'{a}: 오늘 쓸 오픈소스 모델을 불러오지 못해 판단 생략');continue
         ranked=mx.today(markets,dict(pk,app=a),fc)
         top=ranked[:min(2*pk['k'],AI_TOP)]
         pos={(n,s):i for i,(_,n,s) in enumerate(ranked)};N=len(ranked)
@@ -207,9 +224,9 @@ def analyze(say=print,news=True,held=None):
         final=ai.combine(top,views)+[(None,n,s) for _,n,s in ranked[len(top):]]
         quant={(n,s) for _,n,s in ranked[:pk['k']]}
         def row(score,n,s):
-            m=markets[n];j=m.syms.index(s);q=next(x[0] for x in ranked if x[1]==n and x[2]==s);ss=sessions(m.dates[-1],pk['H']+1)
+            m=markets[n];j=m.syms.index(s);q=next(x[0] for x in ranked if x[1]==n and x[2]==s);ss=forward.window(n,m.dates[-1],pk['H'])
             return dict(market=n,symbol=s,name=titles[n].get(s,''),score=round(q,4),final=None if score is None else round(score,4),
-                odds=odds(n,s),buy_on=ss[0],sell_on=ss[-1],
+                odds=odds(n,s),buy_on=ss[0],sell_on=ss[1],timing=ss[2],
                 close=float(m.P['c'][-1,j]),decided_on=m.dates[-1],in_quant=(n,s) in quant,ai=views.get((n,s)),
                 features={k:round(float(m.X[-1,j,i]),3) for i,k in enumerate(m.names)},
                 filings=sec.evidence(filings.get(s,[]),m.dates[-1]) if n=='US' else [])
@@ -219,14 +236,23 @@ def analyze(say=print,news=True,held=None):
         ledger=[e for e in ledger if not (e['app']==a and e['key']==key)]
         mh=[]
         for h in mine:
-            n=h['market'];m=markets[n];o=odds(n,h['symbol']);ss=sessions(m.dates[-1],pk['H']+1)
+            n=h['market'];m=markets[n];o=odds(n,h['symbol']);ss=forward.window(n,m.dates[-1],pk['H'])
             p,code,label=hd.verdict(o['rank']-1,N) if o else (None,'none','판단 범위 밖 (거래대금·가격 조건 미달 또는 데이터 없음)')
+            if code=='buy' and (not o or (o.get('excess') or 0)<=0 or ss[2]!='개장 전'):
+                code,label='hold','추가 매수 보류 · 과거 초과수익 또는 시점 확인'
             mh.append(dict(h,name=h.get('name') or titles[n].get(h['symbol'],''),ret=round(100*(h['price']/h['avg']-1),2) if h.get('price') and h['avg'] else None,
                 odds=o,code=code,label=label,ai=views.get((n,h['symbol'])),
-                when=f"{ss[0]} 시가" if code=='sell' else f"{ss[-1]} 다시 판단" if o else ''))
-        ledger.append(dict(app=a,key=key,made_at=datetime.now().isoformat(timespec='seconds'),version=VERSION,cand=pk['cand'],active=active,state=state,
-            H=pk['H'],k=pk['k'],ai=bool(views),picks=picks,quant=qpicks,holdings=mh))
+                when=f"{ss[0]} 시가 검토 · {ss[2]}" if o else '' ))
+        paired=forward.record(home,markets,a,ranked,pk['k'],pk['H'],outcome)
+        ledger.append(dict(paired=paired,app=a,key=key,made_at=datetime.now().isoformat(timespec='seconds'),version=VERSION,cand=pk['cand'],active=active,state=state,
+            H=pk['H'],k=pk['k'],ai=any(p.get('ai') and p['ai'].get('links') for p in picks),research=session.status() if isinstance(session,ai.Research) else {},picks=picks,quant=qpicks,holdings=mh))
         report.append((a,pk['H'],picks,mh))
+    if isinstance(session,ai.Research):
+        say(f'{session.model} · 요청 {session.calls}/{session.limit} · 검색 {session.searches}')
+    if not report and progress._active:
+        progress.fail('새 추천 결과 없음 · 모델과 시세 확인')
+        raise SystemExit('분석 가능한 시장이 없습니다.')
+    progress.stage('저장','판단 기록 및 대시보드 작성')
     ledger=resolve(markets,ledger);ledger_path.write_text(json.dumps(ledger,ensure_ascii=False,indent=1))
     import dashboard
     out=dashboard.write(cfg,ledger,{n:dict(last=m.dates[-1],days=len(m.dates),stocks=int(m.U[-1].sum())) for n,m in markets.items()},home/'dashboard.html')
@@ -236,7 +262,7 @@ def analyze(say=print,news=True,held=None):
         for i,p in enumerate(picks[:5],1):
             o=p.get('odds') or {};st=(p.get('ai') or {}).get('stance')
             say(f"  {i}. {p['name'] or p['symbol']} ({p['market']} {p['symbol']}) · 과거 같은 순위대 승률 {o.get('win','—')}% · "
-                f"AI {'—' if st is None else f'{st:+d}'} · {p['buy_on']} 시가 매수 → {p['sell_on']} 시가 매도")
+                f"AI {'—' if st is None else f'{st:+d}'} · {p['timing']} · {p['buy_on']} 모의 진입 → {p['sell_on']} 시가 매도")
         for h in mh:
             o=h.get('odds') or {}
             say(f"  보유 {h['name'] or h['symbol']} ({h['market']} {h['symbol']}) · {h['label']}"+(f" · 상위 {o['top']}% · 과거 승률 {o.get('win','—')}% · {h['when']}" if o else ''))
@@ -256,6 +282,7 @@ def main(argv):
     if '--analyze' not in argv:
         import creds
         markets=[m for m in ('US','KR') if m in argv] or ['US','KR']
+        progress.stage('토스 인증','시세 조회 연결 중')
         try: auth=creds.auth()
         except Exception as e: sys.exit(f'로그인 실패 · {getattr(e,"code",type(e).__name__)} · 403이면 허용 IP, 401이면 ID·Secret 확인')
         if not auth.key: sys.exit('인증값 없음 · Client ID와 Client secret을 붙여넣으세요')
@@ -263,9 +290,13 @@ def main(argv):
         contact=os.environ.get('ICARUS_SEC_CONTACT','').strip() or (ask_contact(DIR/'sec_contact.txt') if 'US' in markets and '--quiet' not in argv else (DIR/'sec_contact.txt').read_text().strip() if (DIR/'sec_contact.txt').exists() else '')
         for market in markets:          # one login for both: a second login would cut off the first token
             try:
+                progress.stage('미국 시세' if market=='US' else '한국 시세','저장된 시세 확인')
                 data=collect(api,say,market)
-                if market=='US' and contact: sec_events(panel(data,'US'),contact,say)
+                if market=='US' and contact:
+                    progress.stage('SEC 공시','미국 공시 갱신')
+                    sec_events(panel(data,'US'),contact,say)
             except Exception as e:
+                progress.warn(market+' 수집 중단 · 시세 확인')
                 code=getattr(e,'code',None)
                 hint={401:'토큰 만료·오입력',403:'허용 IP 확인',429:'요청 과다 → 몇 분 뒤 다시'}.get(code,'')
                 say(f'{market} 수집 중단 · {code or type(e).__name__}: {str(e)[:100]} {hint} · 받은 데이터로 판단은 계속')
@@ -273,7 +304,23 @@ def main(argv):
         if acct:
             import holdings
             try: held=holdings.read(auth.key,acct);say(f'보유 종목 {len(held)}개 읽음 (읽기만)')
-            except Exception as e: say(f'보유 종목 조회 실패 · {getattr(e,"code",type(e).__name__)} · 추천만 진행')
+            except Exception as e:
+                progress.warn('보유 종목 조회 실패')
+                say(f'보유 종목 조회 실패 · {getattr(e,"code",type(e).__name__)} · 추천만 진행')
     out=analyze(say,news,held)
+    if not out:
+        progress.fail('자료 부족 · 오늘 분석 시작으로 시세 갱신 필요')
+        raise SystemExit('새 분석 결과가 없습니다.')
     if out and sys.platform=='darwin' and '--quiet' not in argv: __import__('subprocess').run(['open',str(out)])
-if __name__=='__main__': main(sys.argv[1:])
+def guarded(argv):
+    import fcntl
+    os.umask(0o077)
+    DIR.mkdir(exist_ok=True)
+    with (DIR/'run.lock').open('a') as lock:
+        try: fcntl.flock(lock,fcntl.LOCK_EX|fcntl.LOCK_NB)
+        except BlockingIOError: sys.exit('이미 실행 중 · 중복 요청 생략')
+        with progress.Job(DIR,argv):
+            main(argv)
+
+if __name__=='__main__': guarded(sys.argv[1:])
+

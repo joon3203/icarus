@@ -19,3 +19,6 @@ __pycache__/
 claude_path.txt
 sec_contact.txt
 server/icarus.env
+dist/
+.packages-ok
+.ready
