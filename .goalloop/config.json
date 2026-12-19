@@ -1,0 +1,8 @@
+{
+  "project_dir": "..",
+  "cycles_per_run": 1, "lanes": 1, "max_queue": 12, "max_attempts": 3, "hysteresis": 0.15,
+  "budget_usd_per_day": 0, "no_progress_limit": 6, "progress_epsilon": 0.02, "timeout_s": 1800,
+  "planner":  {"max_turns": 6,  "tools": "Read,Grep,Glob"},
+  "executor": {"max_turns": 40, "tools": "Read,Edit,Write,Grep,Glob,Bash", "permission_mode": "acceptEdits"},
+  "verifier": {"max_turns": 15, "tools": "Read,Grep,Glob,Bash"}
+}
