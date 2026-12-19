@@ -1,42 +1,59 @@
 #!/bin/bash
-set -eu
+# ICARUS launcher. First run: a private Python environment. Every run: refresh the code (data and the
+# environment are kept), then hand the process over to the menu bar app.
+set -u
 umask 077
 export PATH="/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin"
 unset PYTHONPATH PYTHONHOME
-root="$HOME/Library/Application Support/ICARUS/3.0"
+root="${ICARUS_ROOT:-$HOME/Library/Application Support/ICARUS/3.0}"
 src="$(cd "$(dirname "$0")/../Resources/icarus" && pwd)"
-mkdir -p "$root/daily"
+mkdir -p "$root/daily" || exit 1
 exec </dev/null >>"$root/daily/setup.log" 2>&1
-cd "$root"
+echo "== $(date '+%F %T') 시작"
+cd "$root" || exit 1
+
 fail() {
- /usr/bin/osascript -e 'display dialog "ICARUS 준비 실패. Python 3.12 설치와 인터넷 연결을 확인하세요. 기록은 ~/Library/Application Support/ICARUS/3.0/daily/setup.log 에 있습니다." buttons {"확인"}' || true
- exit 1
+  echo "실패: $1"
+  /usr/bin/osascript -e 'on run argv' -e 'display dialog ("ICARUS를 시작하지 못했습니다." & return & return & (item 1 of argv) & return & return & "기록: ~/Library/Application Support/ICARUS/3.0/daily/setup.log") with title "ICARUS" buttons {"확인"} default button 1' -e 'end run' "$1" || true
+  exit 1
 }
-trap fail ERR
+
 if [ ! -f .ready ] || [ ! -x .venv/bin/python ]; then
- if [ -s .installing/pid ] && ! kill -0 "$(cat .installing/pid)" 2>/dev/null; then
-   rm -f .installing/pid
-   rmdir .installing || true
- fi
- if ! mkdir .installing; then
-   /usr/bin/osascript -e 'display dialog "설치가 진행 중입니다. 완료될 때까지 기다려 주세요." buttons {"확인"}'
-   exit 0
- fi
- echo "$$" > .installing/pid
- trap 'rm -f .installing/pid; rmdir .installing || true' EXIT
- /usr/bin/osascript -e 'display notification "최초 설치를 백그라운드에서 진행합니다. 설치 후 메뉴가 열립니다." with title "ICARUS"'
- python=""
- for candidate in python3.12 /Library/Frameworks/Python.framework/Versions/3.12/bin/python3 python3.11 python3.13 python3; do
-  if "$candidate" -c 'import sys; assert (3,10)<=sys.version_info[:2]<=(3,13)' 2>/dev/null; then python="$candidate"; break; fi
- done
- [ -n "$python" ] || fail
- "$python" -m venv .venv
- .venv/bin/python -m pip install --disable-pip-version-check pyobjc-framework-Cocoa
- touch .ready
- rm -f .installing/pid
- rmdir .installing
- trap - EXIT
+  if ! mkdir .installing 2>/dev/null; then
+    # a previous install that died leaves the folder behind: older than 30 minutes means stale
+    if [ -n "$(find .installing -maxdepth 0 -mmin +30 2>/dev/null)" ]; then rm -rf .installing; mkdir .installing || fail "설치 폴더를 만들 수 없습니다."
+    else /usr/bin/osascript -e 'display notification "설치가 진행 중입니다. 끝나면 메뉴 막대에 IC가 나타납니다." with title "ICARUS"' || true; exit 0; fi
+  fi
+  trap 'rm -rf "$root/.installing"' EXIT
+  /usr/bin/osascript -e 'display notification "처음 한 번 설치합니다. 몇 분 걸립니다." with title "ICARUS"' || true
+  python=""
+  for candidate in python3.12 python3.13 python3.11 python3.10 /Library/Frameworks/Python.framework/Versions/3.12/bin/python3 python3; do
+    if command -v "$candidate" >/dev/null 2>&1 && "$candidate" -c 'import sys; assert (3,10)<=sys.version_info[:2]<=(3,13)' 2>/dev/null; then python="$candidate"; break; fi
+  done
+  [ -n "$python" ] || fail "Python 3.10~3.13을 찾지 못했습니다. 터미널에서: brew install python@3.12"
+  rm -rf .venv
+  "$python" -m venv .venv || fail "Python 가상환경을 만들지 못했습니다."
+  .venv/bin/python -m pip install --disable-pip-version-check -q pyobjc-framework-Cocoa || fail "메뉴 막대 부품(pyobjc) 설치에 실패했습니다. 인터넷 연결을 확인하세요."
+  touch .ready
+  rm -rf .installing
+  trap - EXIT
 fi
-# code updates on every launch; data (daily/) and the venv are left alone
-rsync -a --exclude daily --exclude .venv --exclude .ready --exclude .packages-ok "$src/" "$root/"
-.venv/bin/python menubar.py
+
+# refresh code from the app bundle; never touch daily/ or .venv, and fix files left read-only by older builds
+.venv/bin/python - "$src" "$root" <<'PY' || fail "코드를 갱신하지 못했습니다."
+import os,shutil,sys
+src,root=sys.argv[1:3]
+keep={'daily','.venv','.ready','.packages-ok','.installing'}
+for d,dirs,files in os.walk(src):
+    rel=os.path.relpath(d,src)
+    if rel=='.': dirs[:]=[x for x in dirs if x not in keep]; files=[f for f in files if f not in keep]
+    out=root if rel=='.' else os.path.join(root,rel)
+    os.makedirs(out,exist_ok=True); os.chmod(out,0o700)
+    for f in files:
+        s,t=os.path.join(d,f),os.path.join(out,f)
+        if os.path.lexists(t): os.chmod(t,0o600) if not os.path.islink(t) else os.unlink(t)
+        shutil.copyfile(s,t); os.chmod(t,0o700 if os.access(s,os.X_OK) else 0o600)
+PY
+echo "코드 갱신 완료 · 메뉴 막대 시작"
+# exec: the menu bar becomes this app's process, so quitting or a second launch is not reported as a failure
+exec .venv/bin/python menubar.py
