@@ -137,7 +137,10 @@ def run():
             todo='먼저: 설정 → 토스 키 등록' if not has_toss else 'AI 꺼짐 · AI 판단 → Claude 사용' if not has_ai else ''
             self.checks.setTitle_(f'    토스 키 {ok(has_toss)}   Claude {ok(has_ai)}   자동 {ok(sched=="this")}'+(f'   →  {todo}' if todo else ''))
             busy=locked or not ready or (self.action is not None and self.action.poll() is None)
-            self.bar.button().setTitle_('ICARUS '+(ICON['running'] if locked else '')+('' if title in ('대기','완료') else ' · '+title))
+            # short on purpose: on a MacBook with a notch, long menu-bar titles get hidden behind it
+            mark=ICON['running'] if locked else ('!' if not ready or state=='failed' or not has_toss else '')
+            self.bar.button().setTitle_('IC'+mark)
+            self.bar.button().setToolTip_('ICARUS · '+title)
             self.go.setEnabled_(not busy and has_toss)
             self.again.setEnabled_(not busy and mac.has_data(mac.DATA))
             self.result.setEnabled_(mac.DASH.exists())
