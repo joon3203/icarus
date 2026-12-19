@@ -4,6 +4,15 @@
 
 승률 90%는 달성되지 않았고 실전 우위도 입증되지 않았다. 토스 실시간 시세로는 아직 한 번도 돌리지 못했다(사용자 인증이 필요). 보고는 짧게, 코드 변경 → 테스트 → 결과 순으로 한다. 주문 코드는 넣지 않는다.
 
+## 2.7 (2026-12-20) · 서버 상시 실행
+
+- 목적: 맥을 켜두지 않고 평일 22:40에 일일 판단. GitHub Actions는 실행마다 IP가 바뀌어 토스 허용 IP를 통과하지 못하므로 고정 IP Linux 서버를 쓴다.
+- creds.py: 환경변수 ICARUS_TOSS_ID/SECRET/ACCOUNT가 키체인보다 우선. 터미널이 아닌데 로그인 정보가 없으면 입력을 기다리지 않고 바로 종료.
+- daily.py: ICARUS_SEC_CONTACT 환경변수. ai.py·broker.py: ICARUS_USE_API_KEY=1일 때만 ANTHROPIC_API_KEY 사용(기본은 Claude 로그인, 서버는 CLAUDE_CODE_OAUTH_TOKEN).
+- server/: install.sh(venv·CPU torch·Claude Code·systemd 등록), run.sh, icarus-daily.service/.timer(OnCalendar=Mon..Fri 22:40 Asia/Seoul, Persistent), icarus.env.example, 맥용 pull_dashboard.command·upload_data.command.
+- 대시보드는 토스 시세와 보유 종목이 들어 있어 공개하지 않고 scp로만 가져온다.
+- 테스트 47개 (환경변수 로그인 1개 추가). 실제 서버 설치는 아직 안 해봄.
+
 ## 2.6 (2026-12-20)
 
 - 2.5.2 첫 정식 실행(12-20 00:26, 미국 5,534·한국 2,747종목, AI 판단 포함): 고정 전략 시험 구간 미국 gbm_KR 10일/10 -0.23% [-3.72,3.32], 한국 chronos 5일/20 -0.51% [-1.69,0.73], 통합 chronos 5일/10 -1.69% [-3.80,0.56]. 무작위 미국 5일/10 -0.37% (비용 수준으로 정상화). 우위 근거 없음.

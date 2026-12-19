@@ -1,0 +1,9 @@
+[Unit]
+Description=ICARUS daily judgment on Korean weekdays at 22:40
+
+[Timer]
+OnCalendar=Mon..Fri 22:40 Asia/Seoul
+Persistent=true
+
+[Install]
+WantedBy=timers.target

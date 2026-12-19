@@ -3,7 +3,7 @@
   python daily.py KR        collect Korean daily bars, then analyse
   python daily.py --analyze analyse only (no login)
 Analysis: training scope (US / KR / ALL) x application (US / KR / ALL), see matrix.py."""
-import json,sys,time
+import json,os,sys,time
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime,date,timedelta
 from pathlib import Path
@@ -260,7 +260,7 @@ def main(argv):
         except Exception as e: sys.exit(f'로그인 실패 · {getattr(e,"code",type(e).__name__)} · 403이면 허용 IP, 401이면 ID·Secret 확인')
         if not auth.key: sys.exit('인증값 없음 · Client ID와 Client secret을 붙여넣으세요')
         DIR.mkdir(exist_ok=True);api=Api(auth)
-        contact=ask_contact(DIR/'sec_contact.txt') if 'US' in markets and '--quiet' not in argv else (DIR/'sec_contact.txt').read_text().strip() if (DIR/'sec_contact.txt').exists() else ''
+        contact=os.environ.get('ICARUS_SEC_CONTACT','').strip() or (ask_contact(DIR/'sec_contact.txt') if 'US' in markets and '--quiet' not in argv else (DIR/'sec_contact.txt').read_text().strip() if (DIR/'sec_contact.txt').exists() else '')
         for market in markets:          # one login for both: a second login would cut off the first token
             try:
                 data=collect(api,say,market)

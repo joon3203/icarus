@@ -1,5 +1,7 @@
-"""Convenience: keep the Toss client id/secret in the macOS Keychain (never in a file), and schedule a daily run."""
-import getpass,subprocess,sys
+"""Convenience: keep the Toss client id/secret in the macOS Keychain (never in a file), and schedule a daily run.
+On a Linux server there is no Keychain: ICARUS_TOSS_ID / ICARUS_TOSS_SECRET / ICARUS_TOSS_ACCOUNT come from the environment
+(server/icarus.env, readable only by its owner) and take precedence when set."""
+import getpass,os,subprocess,sys
 from pathlib import Path
 SERVICE='ICARUS-toss';LABEL='com.icarus.daily'
 def _kr():
@@ -7,9 +9,12 @@ def _kr():
         import keyring;return keyring
     except ImportError: return None
 def saved():
+    i,s=os.environ.get('ICARUS_TOSS_ID','').strip(),os.environ.get('ICARUS_TOSS_SECRET','').strip()
+    if i and s: return (i,s)
     k=_kr()
     if not k: return None
-    i,s=k.get_password(SERVICE,'client_id'),k.get_password(SERVICE,'client_secret')
+    try: i,s=k.get_password(SERVICE,'client_id'),k.get_password(SERVICE,'client_secret')
+    except Exception: return None     # e.g. a server keyring backend that is not set up
     return (i,s) if i and s else None
 def save():
     k=_kr()
@@ -26,8 +31,11 @@ def forget():
     print('키체인에서 삭제함')
 def account():
     """The linked accountSeq (kept in the Keychain), or None when holdings are not linked."""
+    env=os.environ.get('ICARUS_TOSS_ACCOUNT','').strip()
+    if env: return env
     k=_kr()
-    return k.get_password(SERVICE,'account') if k else None
+    try: return k.get_password(SERVICE,'account') if k else None
+    except Exception: return None
 def link():
     """Pick which Toss account's holdings the daily run may read (read-only)."""
     from broker import accounts
@@ -48,6 +56,8 @@ def auth():
     """An Auth from the Keychain, or the interactive login when nothing is saved."""
     from broker import Auth,login
     got=saved()
+    if not got and not sys.stdin.isatty():
+        sys.exit('로그인 정보 없음 · 서버는 server/icarus.env 에 ICARUS_TOSS_ID·ICARUS_TOSS_SECRET, 맥은 시작 메뉴 4번')
     if not got: return login()
     a=Auth('',*got);a.issue();return a
 def plist(hour,minute):

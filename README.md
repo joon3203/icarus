@@ -44,6 +44,10 @@ AI(Claude)가 상위 후보의 공시·뉴스를 검색해 −2 ~ +2 판단 (근
 - AI 판단은 과거 시험이 불가능하다(모델이 결과를 이미 알 수 있음). 그래서 AI 반영 결과와 정량만의 결과를 둘 다 기록해 실시간으로 비교한다.
 - 후보·조합이 많을수록 선택 구간 1등은 운일 가능성이 커서, 평균이 아니라 95% 하한으로 고른다.
 
+## 서버에서 상시 실행 (Linux)
+
+맥을 켜두지 않아도 평일 22:40에 일일 판단이 자동으로 돈다. 설치와 운영은 [`server/README.md`](server/README.md).
+
 ## 실행 (macOS)
 
 Python 3.10 이상, 토스증권 Open API 키(허용 IP 등록 필요), 선택적으로 Claude Code 로그인이 필요하다.
@@ -69,7 +73,7 @@ pip install -r requirements.txt
 python -m unittest -v
 ```
 
-푸시할 때마다 GitHub Actions가 46개 테스트를 돌린다.
+푸시할 때마다 GitHub Actions가 47개 테스트를 돌린다.
 
 ## 파일
 

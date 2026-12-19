@@ -1,5 +1,5 @@
 """Daily judgment: collection against a fake Toss API, the scope x application matrix, dashboard."""
-import json,tempfile,unittest
+import json,os,tempfile,unittest
 from datetime import date,datetime,timedelta
 from pathlib import Path
 from unittest.mock import patch
@@ -114,6 +114,12 @@ class Daily(unittest.TestCase):
         P=dict(c=prices(40,1).copy());U=np.ones(P['c'].shape,bool)
         a=mx.regimes(P,U);P['c'][500:]*=np.linspace(1,3,len(DAYS)-500)[:,None];b=mx.regimes(P,U)
         self.assertEqual(a[:500],b[:500])
+    def test_server_env_credentials(self):
+        import creds
+        with patch.dict(os.environ,ICARUS_TOSS_ID='id1',ICARUS_TOSS_SECRET='sec1',ICARUS_TOSS_ACCOUNT='77'):
+            self.assertEqual(creds.saved(),('id1','sec1'));self.assertEqual(creds.account(),'77')
+        with patch.dict(os.environ,ICARUS_TOSS_ID='',ICARUS_TOSS_SECRET=''),patch.object(creds,'_kr',lambda:None):
+            self.assertIsNone(creds.saved())
     def test_schedule_file(self):
         import creds,plistlib
         p=plistlib.loads(creds.plist(22,40).encode());self.assertIn('--auto',p['ProgramArguments']);self.assertEqual(len(p['StartCalendarInterval']),5)

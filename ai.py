@@ -11,7 +11,7 @@ class Stop(Exception):
 def run(prompt,schema,exe,timeout=420):
     cmd=[exe,'-p',prompt,'--model','sonnet','--output-format','stream-json','--verbose','--json-schema',json.dumps(schema),
          '--tools','WebSearch','--allowedTools','WebSearch','--strict-mcp-config','--setting-sources','','--no-session-persistence']
-    env={k:v for k,v in os.environ.items() if k!='ANTHROPIC_API_KEY'}      # use the Claude login, not a billed key
+    env={k:v for k,v in os.environ.items() if k!='ANTHROPIC_API_KEY' or os.environ.get('ICARUS_USE_API_KEY')=='1'}      # use the Claude login, not a billed key
     with tempfile.TemporaryDirectory() as d:
         out=subprocess.run(cmd,cwd=d,env=env,stdin=subprocess.DEVNULL,capture_output=True,text=True,encoding='utf8',timeout=timeout).stdout
     found,final=set(),None

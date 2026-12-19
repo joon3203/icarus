@@ -112,7 +112,7 @@ def claude_review(symbol,_=None,exe='claude',market='US',name=''):
     cmd=[exe,'-p',ask,'--model','sonnet','--output-format','stream-json','--verbose','--json-schema',json.dumps(schema),
         '--tools','WebSearch','--allowedTools','WebSearch','--strict-mcp-config','--setting-sources','','--no-session-persistence']
     # without this an exported API key would be billed instead of the Claude login
-    env={k:v for k,v in os.environ.items() if k!='ANTHROPIC_API_KEY'}
+    env={k:v for k,v in os.environ.items() if k!='ANTHROPIC_API_KEY' or os.environ.get('ICARUS_USE_API_KEY')=='1'}
     with tempfile.TemporaryDirectory() as d:
         out=subprocess.run(cmd,cwd=d,env=env,stdin=subprocess.DEVNULL,capture_output=True,text=True,encoding='utf8',timeout=180).stdout
     found,final=set(),None

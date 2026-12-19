@@ -1,0 +1,12 @@
+[Unit]
+Description=ICARUS daily judgment (paper only, no orders)
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+Type=oneshot
+User=__USER__
+WorkingDirectory=__ROOT__
+ExecStart=/usr/bin/env bash __ROOT__/server/run.sh
+TimeoutStartSec=6h
+Nice=5
