@@ -8,5 +8,7 @@ sed "s/__VERSION__/$V/g" macapp/Info.plist > dist/ICARUS.app/Contents/Info.plist
 cp macapp/ICARUS dist/ICARUS.app/Contents/MacOS/ICARUS && chmod +x dist/ICARUS.app/Contents/MacOS/ICARUS
 git ls-files -z | grep -zv '^\(macapp/\|docs/\|\.github/\|build_app.sh\|\.gitignore\)' | xargs -0 -I{} cp --parents {} dist/ICARUS.app/Contents/Resources/icarus/
 cp README.md dist/
+# files must stay writable: macOS needs it to clear the download flag, and the launcher updates code in place
+chmod -R u+rwX,go+rX dist/ICARUS.app && chmod 755 dist/ICARUS.app/Contents/MacOS/ICARUS
 (cd dist && zip -qr "ICARUS_${V}_Mac.zip" ICARUS.app README.md)
 echo "dist/ICARUS_${V}_Mac.zip"
