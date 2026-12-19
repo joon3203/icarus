@@ -65,7 +65,7 @@ bash start.command
 ## 테스트
 
 ```bash
-pip install numpy scikit-learn keyring websockets==16.0 chronos-forecasting
+pip install -r requirements.txt
 python -m unittest -v
 ```
 
