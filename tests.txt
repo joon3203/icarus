@@ -1,0 +1,54 @@
+test_auth (test.Tests.test_auth) ... ok
+test_bad_frames (test.Tests.test_bad_frames) ... ok
+test_claude_review (test.Tests.test_claude_review) ... ok
+test_delay_uses_quote_at_arrival (test.Tests.test_delay_uses_quote_at_arrival) ... ok
+test_exit_delay (test.Tests.test_exit_delay) ... ok
+test_halt_is_a_loss_not_a_hole (test.Tests.test_halt_is_a_loss_not_a_hole) ... ok
+test_openai_option (test.Tests.test_openai_option) ... ok
+test_ranking (test.Tests.test_ranking) ... ok
+test_same_signals_for_every_delay (test.Tests.test_same_signals_for_every_delay) ... ok
+test_stale (test.Tests.test_stale) ... ok
+test_stats (test.Tests.test_stats) ... ok
+test_unfilled (test.Tests.test_unfilled) ... ok
+test_watch_only (test.Tests.test_watch_only) ... ok
+test_ai_in_the_loop (test_daily.Daily.test_ai_in_the_loop) ... ok
+test_ai_rejects_unsearched_links (test_daily.Daily.test_ai_rejects_unsearched_links) ... ok
+test_collect_drops_partial_session_and_falls_back (test_daily.Daily.test_collect_drops_partial_session_and_falls_back) ... ok
+test_contact_rejects_stray_keys (test_daily.Daily.test_contact_rejects_stray_keys) ... ok
+test_dashboard_escapes_web_text (test_daily.Daily.test_dashboard_escapes_web_text) ... ok
+test_filing_known_next_day (test_daily.Daily.test_filing_known_next_day) ... ok
+test_holdings_read_only_parse (test_daily.Daily.test_holdings_read_only_parse) ... ok
+test_last_session (test_daily.Daily.test_last_session) ... ok
+test_matrix_end_to_end (test_daily.Daily.test_matrix_end_to_end) ... ok
+test_recommendations_and_holdings (test_daily.Daily.test_recommendations_and_holdings) ... ok
+test_regimes_use_only_the_past (test_daily.Daily.test_regimes_use_only_the_past) ... ok
+test_schedule_file (test_daily.Daily.test_schedule_file) ... ok
+test_split_has_no_overlap (test_daily.Daily.test_split_has_no_overlap) ... ok
+test_gap_keeps_weights_but_not_window (test_live.Live.test_gap_keeps_weights_but_not_window) ... ok
+test_label_delay (test_live.Live.test_label_delay) ... ok
+test_lifecycle (test_live.Live.test_lifecycle) ... ok
+test_no_label_from_the_future (test_live.Live.test_no_label_from_the_future)
+Changing later prices must not change earlier scores. ... ok
+test_no_trade_print_still_learns (test_live.Live.test_no_trade_print_still_learns) ... ok
+test_replay_is_identical (test_live.Live.test_replay_is_identical) ... ok
+test_capacity (test_monitor.Monitor.test_capacity) ... ok
+test_gate (test_monitor.Monitor.test_gate) ... ok
+test_invalid_screen (test_monitor.Monitor.test_invalid_screen) ... ok
+test_portfolio (test_monitor.Monitor.test_portfolio) ... ok
+test_review_skips_holdings (test_monitor.Monitor.test_review_skips_holdings) ... ok
+test_session (test_monitor.Monitor.test_session) ... ok
+test_subscriptions (test_monitor.Monitor.test_subscriptions) ... ok
+test_summary_counts_unfinished (test_monitor.Monitor.test_summary_counts_unfinished) ... ok
+test_collect_and_resume (test_night.Night.test_collect_and_resume) ... ok
+test_mismatched_sources_stop (test_night.Night.test_mismatched_sources_stop) ... ok
+test_rejects_bad_key_request (test_night.Night.test_rejects_bad_key_request) ... ok
+test_exits (test_night.Outcome.test_exits) ... ok
+test_learner (test_night.Outcome.test_learner)
+Must find a planted rule on unseen days and must not invent one in noise. ... ok
+test_full_session (test_socket.Socket.test_full_session) ... 
+ok
+
+----------------------------------------------------------------------
+Ran 46 tests in 22.672s
+
+OK

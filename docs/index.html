@@ -1,0 +1,98 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>ICARUS · 모의투자 연구</title>
+<meta name="description" content="미국·한국 주식을 하루 한 번 판단하는 모의투자 연구 프로그램. 결과를 숨기지 않고 기록한다.">
+<style>
+:root{--paper:#0f1114;--card:#171a1f;--ink:#eceae4;--soft:#9aa1ab;--line:#2a2e35;--pos:#43c08a;--neg:#f07a6c;--accent:#7ea2ff;--warn:#e9b86a;--mono:ui-monospace,"SF Mono",Menlo,monospace}
+@media(prefers-color-scheme:light){:root{--paper:#f5f3ee;--card:#fffdf8;--ink:#17191c;--soft:#5b616b;--line:#e3dfd5;--pos:#11734b;--neg:#b23a2e;--accent:#1f4fd1;--warn:#9a5b00}}
+*{box-sizing:border-box}
+body{background:var(--paper);color:var(--ink);font:16px/1.65 -apple-system,"Apple SD Gothic Neo","Noto Sans KR",system-ui,sans-serif;font-variant-numeric:tabular-nums;max-width:880px;margin:0 auto;padding:56px 24px 96px}
+a{color:var(--accent)}
+.eyebrow{font:12px/1 var(--mono);letter-spacing:.14em;text-transform:uppercase;color:var(--soft)}
+h1{font-size:56px;line-height:1;letter-spacing:-.03em;margin:14px 0 18px}
+.lead{font-size:19px;color:var(--soft);max-width:640px;margin:0}
+.warn{margin:28px 0 0;padding:14px 16px;border:1px solid var(--warn);border-radius:10px;color:var(--warn);font-size:14px}
+.btns{display:flex;gap:10px;flex-wrap:wrap;margin-top:28px}
+.btn{display:inline-block;padding:10px 16px;border-radius:8px;border:1px solid var(--line);background:var(--card);color:var(--ink);text-decoration:none;font-size:14px}
+.btn.primary{background:var(--ink);color:var(--paper);border-color:var(--ink)}
+h2{font-size:22px;letter-spacing:-.01em;margin:64px 0 6px}
+.sub{color:var(--soft);font-size:14px;margin:0 0 18px}
+table{width:100%;border-collapse:collapse;font-size:14px;background:var(--card);border:1px solid var(--line);border-radius:10px;overflow:hidden}
+th,td{padding:11px 14px;text-align:left;border-bottom:1px solid var(--line)}
+th{font-weight:600;color:var(--soft);font-size:12px}
+tr:last-child td{border-bottom:0}
+td.num{font-family:var(--mono);text-align:right;white-space:nowrap}
+.neg{color:var(--neg)}.pos{color:var(--pos)}
+.tag{display:inline-block;font-size:12px;padding:2px 8px;border-radius:99px;border:1px solid var(--line);color:var(--soft);white-space:nowrap}
+.flow{display:grid;gap:0;margin:0}
+.step{display:grid;grid-template-columns:40px 1fr;gap:14px;padding:14px 0;border-bottom:1px dashed var(--line)}
+.step:last-child{border-bottom:0}
+.n{font:600 13px/28px var(--mono);width:28px;height:28px;border-radius:50%;text-align:center;background:var(--card);border:1px solid var(--line)}
+.step b{display:block}
+.step span{color:var(--soft);font-size:14px}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:12px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:16px}
+.card b{display:block;margin-bottom:4px}
+.card p{margin:0;color:var(--soft);font-size:14px}
+.big{font:600 34px/1.1 var(--mono);letter-spacing:-.02em}
+footer{margin-top:72px;padding-top:20px;border-top:1px solid var(--line);color:var(--soft);font-size:13px}
+@media(max-width:560px){h1{font-size:42px}th:nth-child(4),td:nth-child(4){display:none}}
+</style>
+</head>
+<body>
+
+<p class="eyebrow">Paper-trading research · US + KR</p>
+<h1>ICARUS</h1>
+<p class="lead">미국·한국 주식을 하루 한 번 판단하는 모의투자 연구 프로그램. 정량 모델이 후보를 고르고, AI가 각 후보의 공시·뉴스를 직접 검색해 점수를 조정한다. 결과는 좋든 나쁘든 그대로 기록한다.</p>
+<p class="warn">실제 주문 기능은 없다. 연구·학습용이며 투자 조언이 아니다. 지금까지 시장을 이긴다는 근거는 나오지 않았다.</p>
+<div class="btns">
+  <a class="btn primary" href="https://github.com/joon3203/icarus">GitHub에서 코드 보기</a>
+  <a class="btn" href="https://github.com/joon3203/icarus/blob/main/CLAUDE_HANDOFF.md">전체 실험 기록</a>
+  <a class="btn" href="https://github.com/joon3203/icarus/actions">테스트 실행 기록</a>
+</div>
+
+<h2>지금까지의 결과</h2>
+<p class="sub">2026-12-20 첫 정식 실행. 학습에 쓰지 않은 시험 구간의 기간당 시장 대비 초과수익, 거래 비용 차감 후.</p>
+<table>
+  <thead><tr><th>적용 시장</th><th>고정된 전략</th><th style="text-align:right">시험 구간</th><th style="text-align:right">95% 범위</th><th>판정</th></tr></thead>
+  <tbody>
+    <tr><td>미국</td><td>트리 모델 · 한국 학습 · 10일 보유</td><td class="num neg">−0.23%</td><td class="num">−3.72 ~ +3.32</td><td><span class="tag">우위 근거 없음</span></td></tr>
+    <tr><td>한국</td><td>Chronos-Bolt · 5일 보유</td><td class="num neg">−0.51%</td><td class="num">−1.69 ~ +0.72</td><td><span class="tag">우위 근거 없음</span></td></tr>
+    <tr><td>통합</td><td>Chronos-Bolt · 5일 보유</td><td class="num neg">−1.69%</td><td class="num">−3.80 ~ +0.56</td><td><span class="tag">우위 근거 없음</span></td></tr>
+  </tbody>
+</table>
+
+<h2>승률 90%가 나왔는데 왜 실패인가</h2>
+<p class="sub">초기 목표는 급등주 초단타의 승률 90%였다. 실제 분봉으로 시험하자 그 숫자는 나왔다.</p>
+<div class="grid">
+  <div class="card"><div class="big pos">90.1%</div><p>승률 (243건, 안 본 이틀)</p></div>
+  <div class="card"><div class="big pos">+0.20%</div><p>이긴 219건의 평균</p></div>
+  <div class="card"><div class="big neg">−6.00%</div><p>진 24건의 평균</p></div>
+  <div class="card"><div class="big neg">−0.41%</div><p>거래당 평균, 비용 차감 후</p></div>
+</div>
+<p class="sub" style="margin-top:14px">작게 자주 이기고 크게 가끔 지면 승률은 높아도 돈을 잃는다. 그래서 목표를 승률에서 <b>비용 차감 후 평균 수익</b>으로 바꾸고, 하루 한 번 판단하는 방식으로 다시 설계했다.</p>
+
+<h2>판단 방식</h2>
+<p class="sub">미래 정보가 섞이지 않도록 모든 판단은 그날까지의 데이터로만 한다.</p>
+<div class="flow">
+  <div class="step"><div class="n">1</div><div><b>수집</b><span>거래대금 상위 미국 500종목, 코스피·코스닥 300종목의 일봉과 미국 SEC 공시</span></div></div>
+  <div class="step"><div class="n">2</div><div><b>학습 범위 × 적용 시장</b><span>미국·한국·통합으로 학습한 트리 모델, 오픈소스 Chronos-Bolt, 상황별 공식, 기준선(모멘텀·반전·무작위)을 3×3 조합으로 비교</span></div></div>
+  <div class="step"><div class="n">3</div><div><b>전략 고정</b><span>선택 구간에서 95% 하한이 가장 높은 전략을 미리 고정하고, 시험 구간은 결과만 본다</span></div></div>
+  <div class="step"><div class="n">4</div><div><b>시장 상황 판별</b><span>상승·하락 × 잔잔·출렁 네 가지 중 오늘의 상황에 맞는 전략으로 후보 순위를 매긴다</span></div></div>
+  <div class="step"><div class="n">5</div><div><b>AI 판단</b><span>상위 후보마다 AI가 공시·뉴스를 검색해 −2~+2로 판단한다. 근거 링크가 있을 때만 반영한다</span></div></div>
+  <div class="step"><div class="n">6</div><div><b>실시간 비교</b><span>AI는 과거 시험이 불가능하므로, AI 반영 결과와 정량만의 결과를 함께 기록해 실제 기여를 잰다</span></div></div>
+</div>
+
+<h2>원칙</h2>
+<div class="grid">
+  <div class="card"><b>결과를 맞추지 않는다</b><p>목표 숫자에 맞춰 데이터나 기준을 바꾸지 않는다. 양수가 나올 때까지 조합을 바꾸는 것도 하지 않는다.</p></div>
+  <div class="card"><b>비밀값은 파일에 없다</b><p>API 키는 macOS 키체인에만 저장한다. 시세·계좌 데이터는 저장소에 올리지 않는다.</p></div>
+  <div class="card"><b>테스트가 먼저</b><p>푸시할 때마다 GitHub Actions가 46개 테스트를 돌린다.</p></div>
+</div>
+
+<footer>ICARUS · MIT License · <a href="https://github.com/joon3203">@joon3203</a></footer>
+</body>
+</html>

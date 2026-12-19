@@ -1,0 +1,20 @@
+# 데이터·기록 (토스 시세는 재배포 금지, 개인 계좌 정보 포함 가능)
+daily/
+bars/
+logs/
+*.frames.gz
+*.jsonl
+
+# 환경·캐시
+.venv/
+__pycache__/
+*.pyc
+.DS_Store
+
+# 비밀값·개인 설정 (절대 커밋하지 않음)
+.env
+.env.*
+*.key
+*.pem
+claude_path.txt
+sec_contact.txt
