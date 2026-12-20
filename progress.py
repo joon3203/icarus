@@ -33,7 +33,7 @@ class Job:
     def __init__(self,folder,argv):
         self.folder=folder
         self.data=dict(state='running',started=time.time(),phase='준비',detail='분석 준비 중',
-                       mode='저장 자료' if '--analyze' in argv else '시세 갱신',
+                       mode='방법 연구' if '--research' in argv else '저장 자료' if '--analyze' in argv else '시세 갱신',
                        ai='확인 전',warnings=[],last_ok=read(folder).get('last_ok'))
 
     def write(self,**changes):

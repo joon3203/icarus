@@ -10,6 +10,27 @@ CANDS={'gbm_US':'트리 · 미국 학습','gbm_KR':'트리 · 한국 학습','gb
        'chronos':'Chronos-Bolt (오픈소스)','adaptive':'상황별 공식','momentum':'모멘텀 (기준선)','reversal':'단기 반전 (기준선)','random':'무작위 (기준선)'}
 
 
+def cname(c):
+    if str(c).startswith('research:'):
+        import research
+        base,filt,H,k=c.split(':',1)[1].split('|')
+        return f'연구 채택 · {research.label(base)}'+(' · 하락·출렁 때 현금' if filt=='cash' else '')
+    return CANDS.get(c,c)
+
+
+def research_card(res):
+    if not res:
+        body='<p>여러 방법(규칙·학습 모델·앙상블)을 같은 조건으로 겨뤄서, 미국과 한국 모두에서 그리고 장세가 바뀌어도 통하는 방법을 찾아요. 마지막 1년은 숨겨뒀다가 최종 후보만 한 번 확인하고, 합격하면 앱에 자동 적용해요.</p>'
+    else:
+        import research
+        f=res['finalist'];v={'pass':('합격 · 적용됨','buy'),'weak':('조건부 · 보류','watch'),'fail':('불합격','sell')}[res['verdict']]
+        hs=' · '.join(f"{APPS[n]} {pct((h.get('stats') or {}).get('month'))}/월" for n,h in res['hold'].items())
+        body=(f'<p><b>{e(research.label(f["base"]))}</b> · {f["H"]}일 · {f["k"]}종목 <span class="chip {v[1]}">{v[0]}</span></p>'
+              f'<p class="fine">{e(res["made"].replace("T"," "))} · 후보 {res["trials"]}개 · 홀드아웃 {hs} · 홀드아웃 확인 {res.get("holdout_looks",1)}회째</p>')
+    return f'''<div class="card"><p class="eyebrow">방법 연구</p>{body}
+<p class="live-only"><button data-act="research">연구 실행</button><a class="ghost btnlink" id="rlink" href="#" target="_blank">보고서 열기</a></p></div>'''
+
+
 def pct(x,d=2,sign=True): return '—' if x is None else (f'{x:+.{d}f}%' if sign else f'{x:.{d}f}%')
 def tone(x): return '' if x is None else 'up' if x>0 else 'down' if x<0 else ''
 def verdict(r):
@@ -92,7 +113,7 @@ def picks_tab(apps,latest):
         rows=''.join(stock(p,n) for n,p in enumerate(x['picks'],1))
         out=[q for q in x.get('quant',[]) if not any(p['symbol']==q['symbol'] and p['market']==q['market'] for p in x['picks'])]
         veto=f'<p class="fine">정량 순위엔 있었지만 AI 판단으로 빠짐 · {e(", ".join(q["market"]+" "+q["symbol"] for q in out))}</p>' if out else ''
-        body+=f'''<div class="pane q{a}"><p class="fine">{e(x.get("state",""))} → {e(CANDS.get(x.get("active",""),x.get("active","")))} · {x["H"]}일 보유 · 기준 {e(x["key"] or "")} 종가</p>
+        body+=f'''<div class="pane q{a}"><p class="fine">{e(x.get("state",""))} → {e(cname(x.get("active","")))} · {x["H"]}일 보유 · 기준 {e(x["key"] or "")} 종가</p>
 <div class="list">{rows}</div>{veto}</div>'''
     css=''.join(f'#p{a}:checked~.pane.q{a}{{display:block}}#p{a}:checked+label{{background:var(--card);color:var(--ink);box-shadow:0 1px 3px #0002}}' for a in apps)
     return f'<div class="seg">{seg}{body}</div><style>{css}</style>' if seg else '<p class="empty">아직 추천 결과가 없어요</p>'
@@ -160,13 +181,13 @@ def loop_tab(cfg,today,apps):
         tag,cls,why=verdict(p)
         prog=min(100,round(100*s['new_days']/max(1,s['new_days']+s['left'])))
         cards+=f'''<div class="card"><div class="ch"><b>{FLAG[a]} {APPS[a]} · {s["gen"]}세대</b><span class="chip {cls}">{tag}</span></div>
-<p class="fine">{e(CANDS.get(s["cand"],s["cand"]))} · {s["H"]}일 보유 · {s["k"]}종목 · {e(str(s["frozen"]))} 고정</p>
+<p class="fine">{e(cname(s["cand"]))} · {s["H"]}일 보유 · {s["k"]}종목 · {e(str(s["frozen"]))} 고정</p>
 <div class="nums"><div><span>시험 구간</span><b class="{tone(s["test_excess"])}">{pct(s["test_excess"])}</b><small>시장 이김 {pct(s.get("test_beat"),0,False)}</small></div>
 <div><span>실전 {s["live"]}회</span><b class="{tone(s["live_excess"])}">{pct(s["live_excess"])}</b><small>시장 이김 {pct(s["live_beat"],0,False)} · 대기 {s["pending"]}</small></div>
 <div><span>다음 재선택</span><b>{s["left"]}일</b><small>새 데이터 {s["new_days"]}일</small></div></div>
 <div class="prog"><i style="width:{prog}%"></i></div>
 <p class="fine">{e(why)} · 실전 {s["live_min"]}회 이상에서 시장을 40% 미만으로 이기고 평균 손해면 즉시 교체</p></div>'''
-    hist=''.join(f'<tr><td>{FLAG.get(h["app"],"")} {h["gen"]}세대</td><td>{e(CANDS.get(h["cand"],h["cand"]))}</td><td>{e(str(h.get("frozen")))}</td><td>{h["live"]}회 · {pct(h.get("live_excess"))}</td><td>{e(h["reason"])}</td></tr>'
+    hist=''.join(f'<tr><td>{FLAG.get(h["app"],"")} {h["gen"]}세대</td><td>{e(cname(h["cand"]))}</td><td>{e(str(h.get("frozen")))}</td><td>{h["live"]}회 · {pct(h.get("live_excess"))}</td><td>{e(h["reason"])}</td></tr>'
                  for h in reversed((today or {}).get('history') or []))
     rows=''
     for c,label in CANDS.items():
@@ -178,9 +199,9 @@ def loop_tab(cfg,today,apps):
             cells+=f'<td class="{"chosen" if c==cfg["apps"][a]["cand"] else ""}"><b class="{tone(t.get("excess"))}">{pct(t.get("excess"))}</b><small>선택 {pct(b["select"]["excess"])} · {b["H"]}일/{b["k"]}</small></td>'
         rows+=f'<tr><th>{e(label)}</th>{cells}</tr>'
     ev=(today or {}).get('events') or []
-    icon={'채점':'✓','교체':'↻','고정':'◆','결론':'→'}
+    icon={'채점':'✓','교체':'↻','고정':'◆','결론':'→','연구':'⚗'}
     timeline=''.join(f'<li><span class="t">{e(str(x["at"])[5:].replace("T"," "))}</span><b>{icon.get(x["kind"],"·")} {e(x["kind"])}</b> {e(x["text"])}</li>' for x in reversed(ev[-12:]))
-    return f'''<div class="card"><p class="eyebrow">루프 기록 · 최근 실행부터</p><ul class="tl">{timeline or '<li>다음 분석부터 기록돼요</li>'}</ul></div>
+    return research_card((today or {}).get('research'))+f'''<div class="card"><p class="eyebrow">루프 기록 · 최근 실행부터</p><ul class="tl">{timeline or '<li>다음 분석부터 기록돼요</li>'}</ul></div>
 <div class="card loop"><p class="eyebrow">재귀 검증 루프</p>
 <ol class="steps"><li>고정된 전략으로 예측</li><li>보유 기간이 끝나면 실제 결과 채점</li><li>시험 구간 + 실전 기록으로 승률 갱신</li><li>미리 정한 규칙에 걸리면 최신 데이터로 재선택 → 다음 세대</li></ol>
 <p class="fine">규칙은 오늘 후보를 보기 전에 정해져 있고, 새 세대는 자기가 못 본 날로만 평가돼요. 그래서 숫자를 좋게 보이려고 고칠 수 없어요.</p></div>
@@ -283,6 +304,7 @@ dialog#sheet::backdrop{background:#0008}
 .pt label{padding:8px;font-size:13px}#pM:checked+label,#pL:checked+label{background:var(--ink);color:var(--card)}
 .f{display:block;font-size:12.5px;color:var(--sub);margin:8px 0}.f input,.f select{display:block;width:100%;margin-top:4px;font:600 16px inherit;font-family:inherit;padding:11px 12px;border-radius:12px;border:1px solid var(--line);background:var(--soft);color:var(--ink)}
 .wide{width:100%;margin-top:8px;padding:13px}.red{background:var(--up)}
+.btnlink{display:inline-block;font:600 14px inherit;font-family:inherit;border-radius:12px;padding:9px 14px;background:var(--soft);color:var(--ink);text-decoration:none}
 .sum{white-space:pre-wrap;background:var(--soft);border-radius:12px;padding:12px;font-size:14px}
 @media(max-width:520px){.tiles{grid-template-columns:1fr 1fr}.hero h1{font-size:22px}.det{padding-left:18px}}
 '''
@@ -341,6 +363,7 @@ function loadAcct(){var box=$('#acct');if(!box)return;fetch('/api/account',{head
  var ids=Object.keys(a.orders||{});if(ids.length){var oc=el('div','card');oc.appendChild(el('p','eyebrow','이번에 접수한 주문 · 체결 여부는 토스에서 확인'));
   ids.forEach(function(id){var l=el('div','kv');l.appendChild(el('span',null,a.orders[id]));var x=el('button','ghost','취소');x.style.cssText='padding:4px 10px;font-size:12px';x.onclick=function(){sheet.showModal();preview({action:'cancel',id:id})};l.appendChild(x);oc.appendChild(l)});box.appendChild(oc)}
  }).catch(function(){box.textContent='';box.appendChild(el('p','empty','계좌를 불러오지 못했어요'))})}
+var rl=$('#rlink');if(rl)rl.href='/research?t='+encodeURIComponent(I.token);
 var tc=$('label[for=tC]');if(tc)tc.addEventListener('click',function(){setTimeout(loadAcct,0)});
 // dialogs (key, account) open in front of this window: re-read the account when it comes back, and keep
 // checking while the tab is open and not yet connected

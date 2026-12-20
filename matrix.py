@@ -205,6 +205,8 @@ def choose(rows,app):
 def today(markets,pick,forecasts=None):
     """Scores for the latest day with a model refit on every label known now."""
     H,cand=pick['H'],pick['cand']
+    if cand.startswith('research:'):                     # a method adopted by research.py
+        import research;return research.today(markets,pick)
     if cand=='adaptive':
         lead=markets['US' if pick['app'] in ('US','ALL') else 'KR'];state=lead.regime[-1];cand=pick['map'][state]
         if cand in ('momentum','reversal'):

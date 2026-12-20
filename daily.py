@@ -282,9 +282,14 @@ def analyze(say=print,news=True,held=None):
     progress.stage('저장','판단 기록 및 대시보드 작성')
     ledger=resolve(markets,ledger);ledger_path.write_text(json.dumps(ledger,ensure_ascii=False,indent=1))
     import dashboard
+    rp=DIR/'research'/'result.json'
+    try: research_summary=json.loads(rp.read_text()) if rp.exists() else None
+    except ValueError: research_summary=None
+    if research_summary:
+        research_summary={k:research_summary.get(k) for k in ('made','verdict','finalist','trials','holdout_looks')}|dict(hold={n:dict(stats=h.get('stats')) for n,h in json.loads(rp.read_text())['hold'].items()})
     loop={a:insight.loop_state(pk,markets['US' if a in ('US','ALL') else 'KR'].dates,ledger,a) for a,pk in cfg['apps'].items()
           if all(n in markets for n in (('US','KR') if a=='ALL' else (a,)))}
-    today=dict(call=insight.call(looks,gated),looks=looks,mix=insight.share(gated.get('ALL',[])),loop=loop,history=cfg.get('history',[]),
+    today=dict(call=insight.call(looks,gated),looks=looks,mix=insight.share(gated.get('ALL',[])),loop=loop,history=cfg.get('history',[]),research=research_summary,
                made=datetime.now().isoformat(timespec='seconds'))
     (home/'today.json').write_text(json.dumps(today,ensure_ascii=False,indent=1))
     if not any(k=='채점' for k,_ in events): events.insert(0,('채점','새로 끝난 판단 없음 · '+(f"대기 {sum(v['pending'] for v in loop.values())}건" if loop else '')))

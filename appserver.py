@@ -14,7 +14,7 @@ from urllib.parse import urlsplit, parse_qs
 import mac
 import progress
 
-ACTS = {'start', 'analyze', 'toss', 'claude', 'ai-off', 'batches', 'account', 'sec', 'account-unlink',
+ACTS = {'start', 'analyze', 'research', 'toss', 'claude', 'ai-off', 'batches', 'account', 'sec', 'account-unlink',
         'toss-forget', 'log', 'setup', 'schedule-on', 'schedule-off'}
 URL_FILE = mac.DATA / 'app.url'
 CHROME = '/Applications/Google Chrome.app'
@@ -98,6 +98,11 @@ class App:
                     return self.send(app.page(), 'text/html')
                 if u.path == '/status' and self.allowed(self.headers.get('X-Token')):
                     return self.send(json.dumps(app.status(), ensure_ascii=False))
+                if u.path == '/research':
+                    if not self.allowed(parse_qs(u.query).get('t', [None])[0]):
+                        return self.send('{}', code=403)
+                    f = mac.DATA / 'research' / 'report.html'
+                    return self.send(f.read_text() if f.exists() else '<meta charset=utf-8><p>아직 연구 보고서가 없어요</p>', 'text/html')
                 if u.path == '/api/account' and self.allowed(self.headers.get('X-Token')):
                     return self.send(json.dumps(app.account(), ensure_ascii=False))
                 self.send('{}', code=404)

@@ -117,6 +117,16 @@ def start(flags):
                          cwd=BASE,stdin=subprocess.DEVNULL,stdout=out,stderr=out,start_new_session=True)
 
 
+def research():
+    if running(): return tell('분석이나 연구가 이미 진행 중입니다.')
+    if not has_data(DATA): return tell('먼저 분석을 한 번 실행해 시세를 받아 주세요.')
+    if not confirm('여러 방법을 과거 데이터로 겨루는 연구를 시작할까요? 맥에서 10~30분 정도 걸리고, 합격한 방법이 나오면 앱에 자동으로 적용됩니다.','시작'): return
+    DATA.mkdir(exist_ok=True)
+    with LOG.open('ab') as out:
+        subprocess.Popen(['/usr/bin/caffeinate','-is',sys.executable,str(BASE/'research.py')],
+                         cwd=BASE,stdin=subprocess.DEVNULL,stdout=out,stderr=out,start_new_session=True)
+
+
 def toss():
     ident=ask('토스증권 WTS → 설정 → Open API 의 Client ID')
     if not ident: return
@@ -340,7 +350,7 @@ def setup():
 ACTIONS={'start':lambda:start(['--auto']),'analyze':lambda:start(['--analyze']),'toss':toss,'toss-forget':toss_forget,
          'account':account,'account-unlink':account_unlink,'sec':sec,'claude':claude,'ai-off':ai_off,'batches':batches,
          'schedule-on':lambda:schedule(True),'schedule-off':lambda:schedule(False),'migrate':migrate,
-         'migrate-auto':lambda:migrate(True),'cleanup':cleanup,'setup':setup,'first':lambda:(cleanup(),None if creds.saved() else setup()),'manual':manual_window,'result':open_result,'log':lambda:open_file(LOG)}
+         'migrate-auto':lambda:migrate(True),'cleanup':cleanup,'setup':setup,'first':lambda:(cleanup(),None if creds.saved() else setup()),'manual':manual_window,'research':research,'result':open_result,'log':lambda:open_file(LOG)}
 
 
 if __name__=='__main__':
