@@ -6,7 +6,7 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: read
+  contents: write
 
 jobs:
   unittest:
@@ -26,3 +26,28 @@ jobs:
           pip install -r requirements.txt
       - name: Run tests
         run: python -m unittest -v
+
+  release:
+    # every push to main whose VERSION has no release yet: build the Mac app and publish it
+    needs: unittest
+    if: github.ref == 'refs/heads/main' && github.event_name == 'push'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build and publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          V=$(tr -d ' \n' < VERSION)
+          if gh release view "v$V" >/dev/null 2>&1; then echo "v$V already released"; exit 0; fi
+          bash build_app.sh
+          cat > notes.md <<EOF
+          ## 설치
+          1. 아래 \`ICARUS_${V}_Mac.zip\`을 받아 풀고 \`ICARUS.app\`을 실행한다.
+          2. "열 수 없습니다"가 뜨면 터미널에서 한 번:
+             \`xattr -cr ICARUS.app && codesign --force --deep -s - ICARUS.app && open ICARUS.app\`
+          3. 메뉴 막대의 **IC**를 누르고 ✗ 표시만 채운다.
+
+          변경 내역은 [CLAUDE_HANDOFF.md](https://github.com/joon3203/icarus/blob/v${V}/CLAUDE_HANDOFF.md).
+          EOF
+          gh release create "v$V" "dist/ICARUS_${V}_Mac.zip" --title "ICARUS $V" --notes-file notes.md

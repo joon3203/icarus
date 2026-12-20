@@ -9,7 +9,7 @@
 
 ## 맥에서 쓰기
 
-1. `ICARUS_3.0_Mac.zip`을 풀고 `ICARUS.app`을 응용 프로그램 폴더로 옮겨 더블클릭한다. Python 3.10~3.13이 필요하다.
+1. **[최신 릴리스](https://github.com/joon3203/icarus/releases/latest)**에서 `ICARUS_x.y.z_Mac.zip`을 받아 풀고 `ICARUS.app`을 응용 프로그램 폴더로 옮겨 더블클릭한다. Python 3.10~3.13이 필요하다.
 2. 처음 한 번 패키지를 설치한다(수 분). 끝나면 **메뉴 막대의 ICARUS**를 누른다. 이전 버전 자료가 있으면 가져올지 묻는다.
 3. 메뉴 맨 위 줄에 준비 상태가 나온다: `토스 키 ✓  Claude ✓  자동 ✓`. ✗인 것만 채우면 된다.
 
@@ -59,7 +59,7 @@
 | `menubar.py`, `mac.py`, `progress.py`, `creds.py` | 맥 메뉴 막대 앱, 진행 상황, 키체인·예약 |
 | `manual.py` | 수동 실주문 (고급 메뉴에서만, 일일 판단과 분리) |
 | `server/` | Linux 서버 설치·예약 |
-| `build_app.sh` | `ICARUS.app` zip 만들기 |
+| `build_app.sh`, `VERSION` | `ICARUS.app` zip 만들기. `VERSION`을 올려 main에 푸시하면 테스트 후 GitHub 릴리스로 자동 배포 |
 
 ## 테스트
 

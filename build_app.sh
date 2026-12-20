@@ -2,7 +2,7 @@
 # 맥 앱 묶기: dist/ICARUS_<버전>_Mac.zip 안에 ICARUS.app 을 만든다. 저장소 루트에서 bash build_app.sh
 set -euo pipefail
 cd "$(dirname "$0")"
-V=$(python3 -c "import mac;print(mac.VERSION)")
+V=$(tr -d " \n" < VERSION)
 rm -rf dist && mkdir -p "dist/ICARUS.app/Contents/MacOS" "dist/ICARUS.app/Contents/Resources/icarus"
 sed "s/__VERSION__/$V/g" macapp/Info.plist > dist/ICARUS.app/Contents/Info.plist
 cp macapp/ICARUS dist/ICARUS.app/Contents/MacOS/ICARUS && chmod +x dist/ICARUS.app/Contents/MacOS/ICARUS
