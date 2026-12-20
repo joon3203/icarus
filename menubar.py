@@ -95,9 +95,23 @@ def run():
             if not SHOW.exists(): return
             try: SHOW.unlink()
             except OSError: return
+            self.show()
+
+        def show(self):
+            if time.time()-getattr(self,'shown_at',0)<1.5: return   # one open → one menu
+            self.shown_at=time.time()
             self.tick_(None)
             kit.NSApplication.sharedApplication().activateIgnoringOtherApps_(True)
             self.menu.popUpMenuPositioningItem_atLocation_inView_(None,kit.NSEvent.mouseLocation(),None)
+            self.shown_at=time.time()
+
+        # Opening an app that is already running does not start a second copy: macOS sends it
+        # a "reopen" (and activates it). Both pop the menu at the mouse.
+        def applicationShouldHandleReopen_hasVisibleWindows_(self,app,flag):
+            self.show();return False
+
+        def applicationDidBecomeActive_(self,note):
+            self.show()
 
         def begin(self):
             if READY.exists(): self.firstRun()
@@ -185,6 +199,7 @@ def run():
     app=kit.NSApplication.sharedApplication()
     app.setActivationPolicy_(kit.NSApplicationActivationPolicyAccessory)
     owner=Controller.alloc().init()
+    app.setDelegate_(owner)
     owner.prepare()
     app.run()
 

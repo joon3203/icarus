@@ -1,3 +1,7 @@
+# ICARUS 3.0.7 · 2026-12-20 · 다시 열기에도 메뉴 표시
+
+- 3.0.6의 두 번째 실행 신호는 실제 맥에서 안 옴: 실행 중인 앱을 open하면 macOS가 새로 띄우지 않고 reopen 이벤트+활성화만 보냄. Controller를 NSApplication delegate로 두고 applicationShouldHandleReopen_hasVisibleWindows_ / applicationDidBecomeActive_에서 메뉴를 마우스 위치에 띄움(1.5초 안 중복 방지).
+
 # ICARUS 3.0.6 · 2026-12-20 · 앱을 열면 메뉴가 마우스 위치에 뜸
 
 - 노치 맥북에서 메뉴 막대 아이콘이 많으면 IC가 노치 밑에 가려짐. 시작할 때, 그리고 이미 실행 중에 앱을 다시 열 때(두 번째 실행이 daily/show-menu를 만들고 종료, 실행 중인 쪽이 0.4초마다 확인) 메뉴를 마우스 위치에 띄움. setAutosaveName_('ICARUS')로 ⌘-드래그 위치 유지.
