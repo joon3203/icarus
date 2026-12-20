@@ -340,7 +340,12 @@ function loadAcct(){var box=$('#acct');if(!box)return;fetch('/api/account',{head
  var ids=Object.keys(a.orders||{});if(ids.length){var oc=el('div','card');oc.appendChild(el('p','eyebrow','이번에 접수한 주문 · 체결 여부는 토스에서 확인'));
   ids.forEach(function(id){var l=el('div','kv');l.appendChild(el('span',null,a.orders[id]));var x=el('button','ghost','취소');x.style.cssText='padding:4px 10px;font-size:12px';x.onclick=function(){sheet.showModal();preview({action:'cancel',id:id})};l.appendChild(x);oc.appendChild(l)});box.appendChild(oc)}
  }).catch(function(){box.textContent='';box.appendChild(el('p','empty','계좌를 불러오지 못했어요'))})}
-var tc=$('label[for=tC]');if(tc)tc.addEventListener('click',loadAcct);
+var tc=$('label[for=tC]');if(tc)tc.addEventListener('click',function(){setTimeout(loadAcct,0)});
+// dialogs (key, account) open in front of this window: re-read the account when it comes back, and keep
+// checking while the tab is open and not yet connected
+function acctOn(){var r=$('#tC');return r&&r.checked}
+window.addEventListener('focus',function(){if(acctOn())loadAcct()});
+setInterval(function(){var b=$('#acct');if(acctOn()&&b&&b.querySelector('.empty button'))loadAcct()},4000);
 
 var sheet=$('#sheet'),tk=null,timer=null;
 function tick(p,m){if(!isFinite(p)||p<=0)return '';if(m==='US')return p<1?p.toFixed(4):p.toFixed(2);
