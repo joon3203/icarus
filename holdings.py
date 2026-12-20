@@ -5,7 +5,9 @@ from toss import BASE,call
 KR_CODE=re.compile(r'A?([0-9A-Z]{6})')
 
 def read(key,account):
-    rows=call(BASE+'holdings',key,account=account)['result']
+    return parse(call(BASE+'holdings',key,account=account)['result'])
+
+def parse(rows):
     rows=rows.get('items',[]) if isinstance(rows,dict) else rows
     out=[]
     for x in rows:

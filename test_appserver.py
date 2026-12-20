@@ -59,5 +59,63 @@ class Server(unittest.TestCase):
         self.assertEqual(self.req('GET', '/status')[0], 404)
 
 
+class Account(Server):
+    def setUp(self):
+        super().setUp()
+        import manual
+        self.sent = []
+        def api(path, body):
+            if path == 'holdings':
+                return dict(items=[dict(marketCountry='KR', symbol='A005930', name='삼성전자', quantity='10', averagePurchasePrice='70000', lastPrice='74500')])
+            if path.startswith('buying-power'):
+                return dict(currency=path[-3:], cashBuyingPower='1000000')
+            if path == 'orders':
+                self.sent.append(body)
+                return dict(orderId='X1')
+            raise ValueError(path)
+        p = patch.object(manual, 'connect', lambda: manual.Desk(api, '12345678'))
+        p.start()
+        self.addCleanup(p.stop)
+
+    def post(self, path, data, ctype='application/json'):
+        c = http.client.HTTPConnection(*self.app.host.split(':'))
+        body = json.dumps(data).encode()
+        c.request('POST', path, body, {'Host': self.app.host, 'X-Token': self.app.token, 'Content-Type': ctype,
+                                       'Origin': 'http://' + self.app.host})
+        r = c.getresponse()
+        return r.status, json.loads(r.read())
+
+    def test_account_and_two_step_order(self):
+        code, body = self.req('GET', '/api/account', {'X-Token': self.app.token})
+        a = json.loads(body)
+        self.assertEqual((a['connected'], a['holdings'][0]['symbol'], a['cash']['KRW']), (True, '005930', '1000000'))
+        order = dict(action='BUY', market='KR', symbol='005930', quantity='2', price='74500')
+        self.assertEqual(self.post('/api/order/preview', order, 'text/plain')[0], 403)
+        code, v = self.post('/api/order/preview', order)
+        self.assertEqual(code, 200)
+        self.assertIn('2주 × 지정가 74500', v['summary'])
+        self.assertEqual(self.sent, [])                                       # preview never sends
+        self.assertEqual(self.post('/api/order/confirm', dict(token='wrong'))[0], 400)
+        self.assertEqual(self.sent, [])                                       # the wrong ticket also voids the right one
+        code, v = self.post('/api/order/preview', order)
+        code, v = self.post('/api/order/confirm', dict(token=v['token']))
+        self.assertEqual((code, v['id'], len(self.sent)), (200, 'X1', 1))
+        self.assertEqual(self.post('/api/order/confirm', dict(token=v.get('token', 'x')))[0], 400)   # no replay
+
+    def test_blocked_while_analysis_runs(self):
+        with patch.object(mac, 'running', lambda: True):
+            self.assertIn('분석 중', json.loads(self.req('GET', '/api/account', {'X-Token': self.app.token})[1])['error'])
+            self.assertEqual(self.post('/api/order/preview', dict(action='BUY'))[0], 409)
+
+
+class Next(unittest.TestCase):
+    def test_next_run_skips_weekend(self):
+        from datetime import datetime
+        from zoneinfo import ZoneInfo
+        z = ZoneInfo('Asia/Seoul')
+        self.assertEqual(appserver.next_run(datetime(2026, 12, 18, 23, 0, tzinfo=z)), '12/21 (월) 22:40')   # Friday night
+        self.assertEqual(appserver.next_run(datetime(2026, 12, 21, 9, 0, tzinfo=z)), '12/21 (월) 22:40')
+
+
 if __name__ == '__main__':
     unittest.main()

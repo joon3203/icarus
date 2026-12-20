@@ -182,11 +182,13 @@ def loop_state(pk, lead_dates, ledger, app):
     end = pk.get('data_end') or pk.get('frozen')
     new = sum(1 for d in lead_dates if end and d > end)
     lv = live(ledger, app, pk.get('gen', 1))
-    pending = sum(1 for e in ledger if e.get('app') == app and e.get('gen', 1) == pk.get('gen', 1) and not e.get('result'))
+    waiting = [e for e in ledger if e.get('app') == app and e.get('gen', 1) == pk.get('gen', 1) and not e.get('result')]
+    pending = len(waiting)
+    due = [p.get('sell_on') for e in waiting for p in e.get('picks', [])[:1] if p.get('sell_on')]
     return dict(gen=pk.get('gen', 1), cand=pk['cand'], H=pk['H'], k=pk['k'], frozen=pk.get('frozen'),
                 test_excess=(pk.get('test') or {}).get('excess'), test_beat=(pk.get('test') or {}).get('beat'),
                 live=len(lv), pending=pending,
                 live_beat=round(100 * float(np.mean([x > 0 for _, x in lv])), 1) if lv else None,
                 live_win=round(100 * float(np.mean([r > 0 for r, _ in lv])), 1) if lv else None,
                 live_excess=round(float(np.mean([x for _, x in lv])), 3) if lv else None,
-                new_days=new, left=max(0, RECHECK_DAYS - new), live_min=LIVE_MIN)
+                new_days=new, left=max(0, RECHECK_DAYS - new), live_min=LIVE_MIN, next_score=min(due) if due else None)

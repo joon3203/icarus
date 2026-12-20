@@ -47,7 +47,9 @@ def stock(p,n=None,extra=''):
 <div class="kv"><span>같은 순위대 과거 결과</span><b>시장 이김 {pct(win,1,False)} · 평균 초과 {pct(o.get("excess"))}</b></div>
 <div class="kv"><span>마지막 종가</span><b>{price(p.get("close"),p.get("market"))}</b></div>
 {f'<p class="why">{e(reason[:240])}</p>' if reason else ''}{f'<p class="links">{links} {fl}</p>' if (links or fl) else ''}
-<p class="fine">{e(p.get("timing",""))}</p></div>'''
+<p class="fine">{e(p.get("timing",""))}</p>
+<p class="live-only"><button class="order" data-side="BUY" data-m="{e(p.get("market",""))}" data-s="{e(p["symbol"])}" data-p="{p.get("close") or ""}">매수 주문</button>
+<button class="order ghost" data-side="SELL" data-m="{e(p.get("market",""))}" data-s="{e(p["symbol"])}" data-p="{p.get("close") or ""}">매도 주문</button></p></div>'''
     return f'''<details class="row"><summary>
 <span class="rk">{n if n is not None else ''}</span>
 <span class="nm"><b>{big}</b><small>{FLAG.get(p.get("market"),"")} {small}</small></span>
@@ -175,13 +177,25 @@ def loop_tab(cfg,today,apps):
             b=max(rs,key=lambda r:r['select']['excess']);t=b.get('test') or {}
             cells+=f'<td class="{"chosen" if c==cfg["apps"][a]["cand"] else ""}"><b class="{tone(t.get("excess"))}">{pct(t.get("excess"))}</b><small>선택 {pct(b["select"]["excess"])} · {b["H"]}일/{b["k"]}</small></td>'
         rows+=f'<tr><th>{e(label)}</th>{cells}</tr>'
-    return f'''<div class="card loop"><p class="eyebrow">재귀 검증 루프</p>
+    ev=(today or {}).get('events') or []
+    icon={'채점':'✓','교체':'↻','고정':'◆','결론':'→'}
+    timeline=''.join(f'<li><span class="t">{e(str(x["at"])[5:].replace("T"," "))}</span><b>{icon.get(x["kind"],"·")} {e(x["kind"])}</b> {e(x["text"])}</li>' for x in reversed(ev[-12:]))
+    return f'''<div class="card"><p class="eyebrow">루프 기록 · 최근 실행부터</p><ul class="tl">{timeline or '<li>다음 분석부터 기록돼요</li>'}</ul></div>
+<div class="card loop"><p class="eyebrow">재귀 검증 루프</p>
 <ol class="steps"><li>고정된 전략으로 예측</li><li>보유 기간이 끝나면 실제 결과 채점</li><li>시험 구간 + 실전 기록으로 승률 갱신</li><li>미리 정한 규칙에 걸리면 최신 데이터로 재선택 → 다음 세대</li></ol>
 <p class="fine">규칙은 오늘 후보를 보기 전에 정해져 있고, 새 세대는 자기가 못 본 날로만 평가돼요. 그래서 숫자를 좋게 보이려고 고칠 수 없어요.</p></div>
 {cards}
 {f'<details class="card"><summary>지난 세대 {len((today or {}).get("history") or [])}개</summary><table><tr><th>세대</th><th>전략</th><th>고정</th><th>실전</th><th>교체 이유</th></tr>{hist}</table></details>' if hist else ''}
 <details class="card"><summary>연구 상세 · 학습 범위 × 적용 시장</summary><table class="mx"><tr><th></th>{"".join(f"<th>{APPS[a]}</th>" for a in apps)}</tr>{rows}</table>
 <p class="fine">시험 구간의 기간당 시장 대비 초과수익(비용 차감). 파란 칸이 고정된 전략.</p></details>'''
+
+
+def loopline(today):
+    t=today or {}
+    lp=t.get('loop') or {}
+    pend=sum(x.get('pending',0) for x in lp.values())
+    made=str(t.get('made') or '')[5:16].replace('T',' ')
+    return f'마지막 루프 {made or "—"} · 채점 대기 {pend}건' if made else '아직 루프가 돈 적 없어요'
 
 
 CSS='''
@@ -249,20 +263,102 @@ table{width:100%;border-collapse:collapse;font-size:12.5px;margin-top:10px}th,td
 td small{display:block;color:var(--sub)}td.chosen{box-shadow:inset 3px 0 0 var(--blue)}
 .empty{background:var(--card);border-radius:20px;padding:28px;text-align:center;color:var(--sub)}
 footer{color:var(--sub);font-size:12px;margin:28px 4px}
+.live-only,.live-only-block{display:none}body.live .live-only{display:inline-block}body.live .live-only-block{display:block}body.live .static-only{display:none}
+p.live-only{margin:10px 0 0}body.live p.live-only{display:flex;gap:6px}
+.loopbar{display:flex;align-items:center;gap:10px;background:var(--card);border-radius:16px;padding:12px 16px;margin-top:10px;font-size:13.5px}
+.loopbar span{flex:1}.loopbar button{font-size:12.5px;padding:7px 11px}
+.dot{width:9px;height:9px;border-radius:50%;background:var(--sub);flex:none}.dot.on{background:#20c05c}.dot.run{background:var(--blue);animation:pulse 1.2s infinite}
+@keyframes pulse{50%{opacity:.3}}
+.tl{list-style:none;margin:8px 0 0;padding:0;font-size:13px}.tl li{padding:6px 0;border-bottom:1px solid var(--line)}.tl li:last-child{border:0}.tl .t{color:var(--sub);font-size:12px;margin-right:8px}
+.order{font-size:13px;padding:8px 14px;background:var(--up)}.order.ghost{background:var(--down);color:#fff}
+.acc{background:var(--card);border-radius:20px;padding:20px;margin-bottom:12px}.acc .big{font-size:26px;font-weight:800;letter-spacing:-.8px;margin:4px 0}
+.acc .cash{display:flex;gap:18px;color:var(--sub);font-size:13px;margin-top:6px}.acc .cash b{color:var(--ink)}
+.hbtn{display:flex;gap:6px;margin-top:8px}.hbtn button{font-size:12.5px;padding:6px 12px}
+dialog#sheet{border:0;border-radius:22px;padding:20px;width:min(420px,92vw);background:var(--card);color:var(--ink)}
+dialog#sheet::backdrop{background:#0008}
+.sh{display:flex;justify-content:space-between;align-items:center;margin-bottom:10px}.sh b{font-size:19px}.x{padding:6px 10px;font-size:12.5px}
+.side{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-bottom:8px}.side input{display:none}
+.side label{text-align:center;padding:10px;border-radius:12px;background:var(--soft);font-weight:700;cursor:pointer;color:var(--sub)}
+#sB:checked+label{background:var(--up);color:#fff}#sS:checked+label{background:var(--down);color:#fff}
+.f{display:block;font-size:12.5px;color:var(--sub);margin:8px 0}.f input,.f select{display:block;width:100%;margin-top:4px;font:600 16px inherit;font-family:inherit;padding:11px 12px;border-radius:12px;border:1px solid var(--line);background:var(--soft);color:var(--ink)}
+.wide{width:100%;margin-top:8px;padding:13px}.red{background:var(--up)}
+.sum{white-space:pre-wrap;background:var(--soft);border-radius:12px;padding:12px;font-size:14px}
 @media(max-width:520px){.tiles{grid-template-columns:1fr 1fr}.hero h1{font-size:22px}.det{padding-left:18px}}
 '''
 
-LIVE_JS='''
-(function(){var I=window.ICARUS;if(!I)return;var bar=document.querySelector('.live');bar.classList.add('on');var tl=document.querySelector('.tools');if(tl)tl.classList.add('on');
-var pill=bar.querySelector('.pill'),go=bar.querySelector('#go'),was=null,stamp=I.stamp;
-function act(name){fetch('/act/'+name,{method:'POST',headers:{'X-Token':I.token}});setTimeout(poll,600)}
-go.onclick=function(){act('start')};
-document.querySelectorAll('[data-act]').forEach(function(b){b.onclick=function(){act(b.dataset.act)}});
-function poll(){fetch('/status',{headers:{'X-Token':I.token}}).then(function(r){return r.json()}).then(function(s){
- pill.textContent=s.line;pill.classList.toggle('run',s.running);go.disabled=s.running||!s.can_run;
+LIVE_JS=r'''
+(function(){var I=window.ICARUS;if(!I)return;document.body.classList.add('live');
+var $=function(q){return document.querySelector(q)};
+var bar=$('.live');bar.classList.add('on');var tl=$('.tools');if(tl)tl.classList.add('on');
+var pill=bar.querySelector('.pill'),go=$('#go'),was=null,stamp=I.stamp;
+function H(x){var h={'X-Token':I.token};if(x)h['Content-Type']='application/json';return h}
+function act(n){fetch('/act/'+n,{method:'POST',headers:H()});setTimeout(poll,800)}
+if(go)go.onclick=function(){act('start')};
+document.querySelectorAll('[data-act]').forEach(function(b){b.addEventListener('click',function(){act(b.dataset.act)})});
+var dot=$('.loopbar .dot'),ll=$('#loopline'),ab=$('#autoBtn');
+function poll(){fetch('/status',{headers:H()}).then(function(r){return r.json()}).then(function(s){
+ pill.textContent=s.line;pill.classList.toggle('run',s.running);if(go)go.disabled=s.running||!s.can_run;
+ var L=s.loop||{};
+ if(dot){dot.className='dot'+(s.running?' run':L.auto?' on':'');
+  if(s.running)ll.textContent='지금 루프가 돌고 있어요 · '+s.line;
+  else if(L.auto)ll.textContent='자동 루프 켜짐 · 다음 '+L.next+(L.pending?' · 채점 대기 '+L.pending+'건'+(L.next_score?' ('+L.next_score.slice(5)+' 매도 뒤 채점)':''):'');
+  else ll.textContent='자동 루프 꺼짐 · 켜면 평일 22:40마다 채점 → 재검증 → 추천을 반복해요';
+  if(ab)ab.style.display=L.auto?'none':''}
  if(s.stamp&&stamp&&s.stamp!==stamp&&!s.running)location.reload();
  if(was&&!s.running&&s.stamp!==stamp)location.reload();was=s.running}).catch(function(){pill.textContent='앱이 꺼져 있어요'})}
-poll();setInterval(poll,3000)})();
+poll();setInterval(poll,3000);
+
+function el(t,c,x){var n=document.createElement(t);if(c)n.className=c;if(x!=null)n.textContent=x;return n}
+function money(v,cur){if(v==null||v==='')return '—';var n=Number(v);if(!isFinite(n))return '—';
+ return cur==='USD'?(n<0?'-':'')+'$'+Math.abs(n).toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:2}):Math.round(n).toLocaleString('ko-KR')+'원'}
+function signed(v,cur){return (v>0?'+':'')+money(v,cur)}
+function loadAcct(){var box=$('#acct');if(!box)return;fetch('/api/account',{headers:H()}).then(function(r){return r.json()}).then(function(a){
+ box.textContent='';
+ if(a.error){box.appendChild(el('p','empty',a.error));return}
+ if(!a.connected){var d=el('div','empty');d.appendChild(el('p',null,'토스 키와 계좌를 연결하면 여기서 잔고를 보고 바로 주문할 수 있어요'));
+  var b=el('button',null,'계좌 연결');b.onclick=function(){act('account')};d.appendChild(b);box.appendChild(d);return}
+ var t={KR:[0,0],US:[0,0]};a.holdings.forEach(function(h){var px=h.price||h.avg;t[h.market][0]+=h.qty*px;t[h.market][1]+=h.qty*(px-h.avg)});
+ var c=el('div','acc');c.appendChild(el('p','eyebrow','토스증권 · 계좌 '+a.mask));
+ c.appendChild(el('p','big',money(t.KR[0],'KRW')+(t.US[0]?' + '+money(t.US[0],'USD'):'')));
+ var pl=el('p',null,'평가손익 ');var k=el('b',t.KR[1]>0?'up':t.KR[1]<0?'down':'',signed(t.KR[1],'KRW'));pl.appendChild(k);
+ if(t.US[0]){pl.appendChild(document.createTextNode(' · '));pl.appendChild(el('b',t.US[1]>0?'up':t.US[1]<0?'down':'',signed(t.US[1],'USD')))}
+ c.appendChild(pl);
+ var cs=el('div','cash');[['KRW','원화'],['USD','달러']].forEach(function(x){var s=el('span',null,'주문 가능 '+x[1]+' ');s.appendChild(el('b',null,money(a.cash[x[0]],x[0])));cs.appendChild(s)});c.appendChild(cs);
+ var hb=el('div','hbtn');var nb=el('button',null,'새 주문');nb.onclick=function(){openSheet('BUY','KR','','')};var rb=el('button','ghost','새로고침');rb.onclick=loadAcct;hb.appendChild(nb);hb.appendChild(rb);c.appendChild(hb);
+ box.appendChild(c);
+ var list=el('div','list');
+ if(!a.holdings.length)list.appendChild(el('p','empty','보유 종목이 없어요'));
+ a.holdings.forEach(function(h){var cur=h.market==='US'?'USD':'KRW',px=h.price||h.avg,r=h.avg?(px/h.avg-1)*100:0;
+  var row=el('div','row');var sm=el('div',null);sm.style.cssText='display:flex;align-items:center;gap:12px;padding:14px 18px';
+  var nm=el('span','nm');nm.appendChild(el('b',null,h.market==='US'||!h.name?h.symbol:h.name));nm.appendChild(el('small',null,(h.market==='US'?'🇺🇸 ':'🇰🇷 ')+(h.market==='US'?h.name:h.symbol)+' · '+h.qty+'주 · 평균 '+money(h.avg,cur)));
+  var rt=el('span','rt');rt.appendChild(el('b',r>0?'up':r<0?'down':'',(r>0?'+':'')+r.toFixed(2)+'%'));var sub=el('small');sub.appendChild(el('span','chip',money(h.qty*px,cur)));
+  if(h.signal&&h.signal.label)sub.appendChild(el('span','chip '+(h.signal.code==='buy'?'buy':h.signal.code==='sell'?'sell':'watch'),h.signal.label));rt.appendChild(sub);
+  sm.appendChild(nm);sm.appendChild(rt);row.appendChild(sm);
+  var bb=el('div','hbtn');bb.style.cssText='padding:0 18px 14px';var b1=el('button','order','매수');b1.onclick=function(){openSheet('BUY',h.market,h.symbol,px)};
+  var b2=el('button','order ghost','매도');b2.onclick=function(){openSheet('SELL',h.market,h.symbol,px,h.qty)};bb.appendChild(b1);bb.appendChild(b2);row.appendChild(bb);list.appendChild(row)});
+ box.appendChild(list);
+ var ids=Object.keys(a.orders||{});if(ids.length){var oc=el('div','card');oc.appendChild(el('p','eyebrow','이번에 접수한 주문 · 체결 여부는 토스에서 확인'));
+  ids.forEach(function(id){var l=el('div','kv');l.appendChild(el('span',null,a.orders[id]));var x=el('button','ghost','취소');x.style.cssText='padding:4px 10px;font-size:12px';x.onclick=function(){sheet.showModal();preview({action:'cancel',id:id})};l.appendChild(x);oc.appendChild(l)});box.appendChild(oc)}
+ }).catch(function(){box.textContent='';box.appendChild(el('p','empty','계좌를 불러오지 못했어요'))})}
+var tc=$('label[for=tC]');if(tc)tc.addEventListener('click',loadAcct);
+
+var sheet=$('#sheet'),tk=null,timer=null;
+function tick(p,m){if(!isFinite(p)||p<=0)return '';if(m==='US')return p<1?p.toFixed(4):p.toFixed(2);
+ var t=p<2000?1:p<5000?5:p<20000?10:p<50000?50:p<200000?100:p<500000?500:1000;return String(Math.round(p/t)*t)}
+function reset(){tk=null;clearInterval(timer);$('#ostep1').hidden=false;$('#ostep2').hidden=true;$('#omsg').textContent='';$('#ogo').disabled=false}
+function openSheet(side,m,s,p,q){$(side==='SELL'?'#sS':'#sB').checked=true;$('#om').value=m||'KR';$('#os').value=s||'';$('#oq').value=q?String(q):'1';$('#op').value=p?tick(Number(p),m):'';reset();sheet.showModal()}
+function post(path,d){return fetch(path,{method:'POST',headers:H(true),body:JSON.stringify(d)}).then(function(r){return r.json()})}
+function preview(d){reset();$('#omsg').textContent='확인 중…';post('/api/order/preview',d).then(function(v){
+ if(v.error){$('#omsg').textContent=v.error;return}
+ tk=v.token;$('#osum').textContent=v.summary;$('#ostep1').hidden=true;$('#ostep2').hidden=false;$('#omsg').textContent='';
+ var n=60;$('#ocnt').textContent=n;timer=setInterval(function(){n--;$('#ocnt').textContent=n;if(n<=0){reset();$('#omsg').textContent='1분이 지나 취소됐어요 · 다시 확인하세요'}},1000)})}
+$('#oprev').onclick=function(){preview({action:document.querySelector('input[name=side]:checked').value,market:$('#om').value,
+ symbol:$('#os').value.trim().toUpperCase(),quantity:$('#oq').value.trim(),price:$('#op').value.trim()})};
+$('#ogo').onclick=function(){if(!tk)return;var t=tk;tk=null;clearInterval(timer);$('#ogo').disabled=true;
+ post('/api/order/confirm',{token:t}).then(function(v){reset();$('#omsg').textContent=v.error||('접수됐어요 · 주문번호 '+v.id+' · 체결은 토스에서 확인하세요');loadAcct()})};
+$('#oback').onclick=reset;$('#sclose').onclick=function(){reset();sheet.close()};
+document.querySelectorAll('button.order[data-side]').forEach(function(b){b.onclick=function(e){e.preventDefault();openSheet(b.dataset.side,b.dataset.m,b.dataset.s,b.dataset.p)}});
+})();
 '''
 
 
@@ -277,20 +373,34 @@ def write(cfg,ledger,markets,path,today=None):
 <div class="bar0"><span class="logo">ICAR<i>U</i>S</span><span class="when">{e(head)} 종가 기준 · {datetime.now().strftime("%m/%d %H:%M")}</span>
 <span class="live"><span class="pill">…</span><button id="go">분석 실행</button></span></div>
 {hero(today,ledger)}
+<div class="loopbar"><i class="dot"></i><span id="loopline">{e(loopline(today))}</span><button class="ghost live-only" id="autoBtn" data-act="schedule-on">자동 루프 켜기</button></div>
 <!--manual--><!--endmanual-->
 <div class="tabs">
 <input type="radio" name="t" id="tA" checked><label for="tA">추천</label>
 <input type="radio" name="t" id="tB"><label for="tB">고위험 고수익</label>
-<input type="radio" name="t" id="tC"><label for="tC">내 주식</label>
+<input type="radio" name="t" id="tC"><label for="tC">내 계좌</label>
 <input type="radio" name="t" id="tD"><label for="tD">검증</label>
 <section class="tab tA">{picks_tab(apps,latest)}<p class="fine">오른쪽 %는 같은 순위대 종목이 과거 시험 구간에서 보유 기간 동안 비용 빼고 시장 평균을 이긴 비율(50%면 동전 던지기). '매수 후보'는 그 비율 55% 이상이고 그 시장의 추천 묶음도 과거에 벌었던 경우만.</p></section>
 <section class="tab tB">{risk_tab(latest)}</section>
-<section class="tab tC">{mine_tab(latest)}</section>
+<section class="tab tC"><div id="acct" class="live-only-block"><p class="empty">계좌 불러오는 중…</p></div>
+<div class="static-only"><p class="banner">ICARUS 앱에서 열면 잔고·보유 종목을 실시간으로 보고 바로 주문할 수 있어요.</p>{mine_tab(latest)}</div></section>
 <section class="tab tD">{loop_tab(cfg,today,apps)}</section>
 </div>
-<div class="tools"><button class="ghost" data-act="analyze">저장 자료로 다시 분석</button><button class="ghost" data-act="schedule-on">평일 22:40 자동 실행 켜기</button><button class="ghost" data-act="schedule-off">자동 실행 끄기</button><button class="ghost" data-act="toss">토스 키</button><button class="ghost" data-act="claude">Claude 로그인</button><button class="ghost" data-act="account">보유 계좌 연결</button><button class="ghost" data-act="sec">SEC 이메일</button><button class="ghost" data-act="manual">수동 실주문 창</button><button class="ghost" data-act="log">진행 기록</button></div>
+<div class="tools"><button class="ghost" data-act="analyze">저장 자료로 다시 분석</button><button class="ghost" data-act="schedule-on">평일 22:40 자동 실행 켜기</button><button class="ghost" data-act="schedule-off">자동 실행 끄기</button><button class="ghost" data-act="toss">토스 키</button><button class="ghost" data-act="claude">Claude 로그인</button><button class="ghost" data-act="account">보유 계좌 연결</button><button class="ghost" data-act="sec">SEC 이메일</button><button class="ghost" data-act="log">진행 기록</button></div>
 <footer>정량 모델이 후보를 고르고 Claude가 공시·뉴스를 검색해 −2~+2로 판단해요. 모든 수치는 과거 데이터와 모의 매매 결과이고 투자 조언이 아니에요. 실제 주문은 직접 판단해서 하세요.</footer>
-</main><script>{LIVE_JS}</script></body></html>'''
+</main>
+<dialog id="sheet"><form method="dialog" id="oform">
+<div class="sh"><b id="stitle">주문</b><button type="button" class="ghost x" id="sclose">닫기</button></div>
+<div class="side"><input type="radio" name="side" id="sB" value="BUY" checked><label for="sB">매수</label><input type="radio" name="side" id="sS" value="SELL"><label for="sS">매도</label></div>
+<label class="f">시장<select id="om"><option value="KR">🇰🇷 한국 · 원</option><option value="US">🇺🇸 미국 · 달러</option></select></label>
+<label class="f">종목 코드<input id="os" autocomplete="off" spellcheck="false"></label>
+<label class="f">수량 (주)<input id="oq" inputmode="numeric" value="1"></label>
+<label class="f">지정가<input id="op" inputmode="decimal"></label>
+<p class="fine">당일 지정가 주문이에요. 다음 화면에서 한 번 더 확인해야 실제로 전송돼요.</p>
+<div id="ostep1"><button type="button" id="oprev" class="wide">주문 확인</button></div>
+<div id="ostep2" hidden><p id="osum" class="sum"></p><button type="button" id="ogo" class="wide red">실제로 주문하기 · <span id="ocnt">60</span>초</button><button type="button" id="oback" class="wide ghost">돌아가기</button></div>
+<p id="omsg" class="fine"></p></form></dialog>
+<script>{LIVE_JS}</script></body></html>'''
     from pathlib import Path
     tmp=Path(path).with_suffix('.html.tmp')
     tmp.write_text(html,encoding='utf8')

@@ -158,13 +158,19 @@ def analyze(say=print,news=True,held=None):
     apps=[a for a in mx.APPS if (a=='ALL' and len(markets)==2) or a in markets]
     import insight
     ledger_path=home/'ledger.json';ledger=json.loads(ledger_path.read_text()) if ledger_path.exists() else []
+    events=[]
+    open_before=sum(1 for e in ledger if not e.get('result'))
     ledger=resolve(markets,ledger)
+    scored=open_before-sum(1 for e in ledger if not e.get('result'))
+    if scored:
+        got=[e for e in ledger if e.get('result')][-scored:]
+        events.append(('채점',f"보유 기간이 끝난 판단 {scored}건 채점 · 시장 이김 {sum(e['result']['excess']>0 for e in got)}건"))
     for a in list(cfg['apps']):              # recursive check: known outcomes only, rules fixed in insight.py
         if a not in apps: continue
         lead=markets['US' if a in ('US','ALL') else 'KR']
         why=insight.recheck(cfg['apps'][a],lead.dates,ledger,a)
         if why:
-            insight.retire(cfg,a,why,ledger);say(f'재검증 · {a} 전략 교체 · {why}')
+            insight.retire(cfg,a,why,ledger);say(f'재검증 · {a} 전략 교체 · {why}');events.append(('교체',f'{a} · {why}'))
             progress.stage('재검증',f'{a} · {why}')
     stale=[a for a in apps if a in cfg['apps'] and not any(r.get('calib') for r in cfg['apps'][a]['rows'])]
     if any(a not in cfg['apps'] for a in apps) or stale:
@@ -181,6 +187,7 @@ def analyze(say=print,news=True,held=None):
             p=mx.choose(rows,a)
             if p: cfg['apps'][a]=dict(p,frozen=date.today().isoformat(),cut=cut,markets=sorted(markets),rows=[r for r in rows if r['app']==a],
                                       gen=cfg.get('gens',{}).get(a,1),data_end=max(m.dates[-1] for m in markets.values()))
+            if p: events.append(('고정',f"{a} · {cfg['apps'][a]['gen']}세대 · {p['cand']} · {p['H']}일 보유"))
         cfg_path.write_text(json.dumps(cfg,ensure_ascii=False,indent=1))
     progress.stage("예측","고정 전략으로 오늘 순위 계산")
     fc=None
@@ -280,6 +287,12 @@ def analyze(say=print,news=True,held=None):
     today=dict(call=insight.call(looks,gated),looks=looks,mix=insight.share(gated.get('ALL',[])),loop=loop,history=cfg.get('history',[]),
                made=datetime.now().isoformat(timespec='seconds'))
     (home/'today.json').write_text(json.dumps(today,ensure_ascii=False,indent=1))
+    if not any(k=='채점' for k,_ in events): events.insert(0,('채점','새로 끝난 판단 없음 · '+(f"대기 {sum(v['pending'] for v in loop.values())}건" if loop else '')))
+    events.append(('결론',today['call']['title']))
+    lp=home/'loop.json';old=json.loads(lp.read_text()) if lp.exists() else []
+    now=datetime.now().isoformat(timespec='minutes')
+    old+=[dict(at=now,kind=k,text=t) for k,t in events];lp.write_text(json.dumps(old[-200:],ensure_ascii=False,indent=1))
+    today['events']=old[-30:]
     say(f"오늘의 결론 · {today['call']['title']} · {today['call']['why']}")
     out=dashboard.write(cfg,ledger,{n:dict(last=m.dates[-1],days=len(m.dates),stocks=int(m.U[-1].sum())) for n,m in markets.items()},home/'dashboard.html',today)
     names={'US':'미국','KR':'한국','ALL':'통합'}

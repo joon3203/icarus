@@ -111,7 +111,13 @@ def connect():
     auth = toss.Auth(ident=keys[0],secret=keys[1])
     def api(path,body):
         key = auth.key or auth.issue()
-        return toss.call(toss.BASE+path,key,body=body,account=account)['result']
+        try:
+            return toss.call(toss.BASE+path,key,body=body,account=account)['result']
+        except toss.HTTPError as e:
+            # another login (the daily run) replaced our token: renew and repeat reads only, never an order
+            if e.code!=401 or body is not None:
+                raise
+            return toss.call(toss.BASE+path,auth.issue(),account=account)['result']
     return Desk(api,account)
 
 
