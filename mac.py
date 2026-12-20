@@ -223,10 +223,116 @@ end timeout''')
             srv.shutdown();thread.join()
 
 
+# ---------- automatic cleanup of older versions (learned data is kept) ----------
+DATA_NAMES=('US','KR','matrix','sec_contact.txt','preferences.json')
+
+
+def _ps():
+    out=subprocess.run(['/bin/ps','-axo','pid=,ppid=,command='],capture_output=True,text=True).stdout
+    for line in out.splitlines():
+        parts=line.split(None,2)
+        if len(parts)==3 and parts[0].isdigit() and parts[1].isdigit(): yield int(parts[0]),int(parts[1]),parts[2]
+
+
+def _cwd(pid):
+    exe='/usr/sbin/lsof' if os.path.exists('/usr/sbin/lsof') else shutil.which('lsof')
+    if not exe: return ''
+    r=subprocess.run([exe,'-a','-p',str(pid),'-d','cwd','-Fn'],capture_output=True,text=True).stdout
+    return next((l[1:] for l in r.splitlines() if l.startswith('n')),'')
+
+
+def old_processes():
+    """Menu bars and daily runs that belong to other ICARUS versions. Never this version, never this process tree."""
+    mine={os.getpid(),os.getppid()}
+    table={pid:(ppid,cmd) for pid,ppid,cmd in _ps()}
+    found=[]
+    for pid,(ppid,cmd) in table.items():
+        if pid in mine: continue
+        if 'daily.py' in cmd and '/ICARUS' in cmd and str(BASE) not in cmd: found.append(pid)
+        elif cmd.endswith('menubar.py') or cmd.endswith('app.py'):
+            where=_cwd(pid)
+            if where and where!=str(BASE) and ('/ICARUS' in where):
+                # an old launcher shell waits on this menu bar and would report its exit as a failure: stop it first
+                parent=table.get(ppid,(0,''))[1]
+                if parent.rstrip().endswith('Contents/MacOS/ICARUS'): found.insert(0,-ppid)
+                found.append(pid)
+    return found
+
+
+def old_agents():
+    """LaunchAgent files whose daily run points anywhere but this version."""
+    out=[]
+    for f in (Path.home()/'Library'/'LaunchAgents').glob('*.plist'):
+        try: d=plistlib.loads(f.read_bytes())
+        except Exception: continue
+        args=' '.join(map(str,d.get('ProgramArguments',[])))
+        if ('icarus' in str(d.get('Label','')).lower() or 'ICARUS' in args) and 'daily.py' in args and str(BASE/'daily.py') not in args:
+            out.append(f)
+    return out
+
+
+def cleanup():
+    """Stop and remove everything older versions left behind, keep their learned data. Runs on every start; quiet."""
+    import signal,time
+    olds=previous()
+    if any(_locked(p/'daily'/'run.lock') for p in olds): return print('이전 버전 분석 중 · 정리는 다음 실행 때',flush=True)
+    killed=0
+    for pid in old_processes():
+        try:
+            if pid<0: os.kill(-pid,signal.SIGKILL)          # old launcher shell: no chance to show a dialog
+            else: os.kill(pid,signal.SIGTERM);killed+=1
+        except OSError: pass
+    had_schedule=False
+    for f in old_agents():
+        subprocess.run(['launchctl','unload',str(f)],capture_output=True)
+        f.unlink(missing_ok=True);had_schedule=True
+    DATA.mkdir(exist_ok=True)
+    copied=[]
+    for name in DATA_NAMES:                    # newest older version that has it; never overwrite what 3.x already has
+        if (DATA/name).exists(): continue
+        src=next((p/'daily'/name for p in olds if (p/'daily'/name).exists() and not (p/'daily'/name).is_symlink()),None)
+        if not src: continue
+        if src.is_dir(): shutil.copytree(src,DATA/name,ignore=lambda root,files:[f for f in files if (Path(root)/f).is_symlink()])
+        else: shutil.copy2(src,DATA/name)
+        copied.append(name)
+    removed=[]
+    for p in olds:
+        if (p/'daily'/'matrix').is_dir():      # keep every old live record too (a few KB): daily/archive/<version>/
+            dest=DATA/'archive'/p.name/'matrix';dest.parent.mkdir(parents=True,exist_ok=True)
+            if not dest.exists(): shutil.copytree(p/'daily'/'matrix',dest,ignore=shutil.ignore_patterns('*.html'))
+        time.sleep(.2)
+        shutil.rmtree(p,ignore_errors=True)
+        if not p.exists(): removed.append(p.name)
+    if had_schedule and creds.saved() and scheduled()!='this':
+        try: creds.schedule(True)
+        except (Exception,SystemExit): pass
+    msg=[]
+    if removed: msg.append('이전 버전 정리 '+', '.join(removed))
+    if copied: msg.append('학습 자료 이어받음')
+    if killed: msg.append(f'옛 백그라운드 {killed}개 종료')
+    if msg:
+        print('정리:',' · '.join(msg),'· 복사',copied,flush=True)
+        import progress;progress.notify(' · '.join(msg))
+
+
+def setup():
+    """First-run guide: only asks for what is missing, then offers the first analysis."""
+    if not creds.saved():
+        if not confirm('처음 설정을 시작합니다.\n① 토스 Open API 키 → ② 자동 실행 → ③ 첫 분석','시작'): return
+        toss()
+        if not creds.saved(): return
+    if ai.settings()['mode']=='claude' and not ai.find_claude():
+        if confirm('Claude Code가 없어서 AI 판단 없이 정량 판단만 합니다.\nClaude를 지금 연결할까요? (나중에 설정에서 해도 됩니다)','연결'): claude()
+    if scheduled()!='this' and confirm('평일 22:40에 자동으로 분석할까요? (그 시간에 맥이 켜져 있어야 합니다)','켜기'):
+        creds.schedule(True)
+    if not DASH.exists() and confirm('지금 첫 분석을 시작할까요? 시세를 처음 받으면 오래 걸립니다.','시작'):
+        start(['--auto'])
+
+
 ACTIONS={'start':lambda:start(['--auto']),'analyze':lambda:start(['--analyze']),'toss':toss,'toss-forget':toss_forget,
          'account':account,'account-unlink':account_unlink,'sec':sec,'claude':claude,'ai-off':ai_off,'batches':batches,
          'schedule-on':lambda:schedule(True),'schedule-off':lambda:schedule(False),'migrate':migrate,
-         'migrate-auto':lambda:migrate(True),'manual':manual_window,'result':lambda:open_file(DASH),'log':lambda:open_file(LOG)}
+         'migrate-auto':lambda:migrate(True),'cleanup':cleanup,'setup':setup,'first':lambda:(cleanup(),None if creds.saved() else setup()),'manual':manual_window,'result':lambda:open_file(DASH),'log':lambda:open_file(LOG)}
 
 
 if __name__=='__main__':
