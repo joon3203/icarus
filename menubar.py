@@ -56,6 +56,7 @@ def run():
                 head=item(title,'noop:');sm=kit.NSMenu.alloc().init();sm.setAutoenablesItems_(False);head.setSubmenu_(sm);return sm
 
             self.lines=[item('…') for _ in range(2)]
+            item('🖥  ICARUS 화면 열기','openWeb:')
             self.todo=item('→ 준비 마저 하기','act:',arg='setup')
             menu.addItem_(kit.NSMenuItem.separatorItem())
             self.go=item('▶  분석 실행','act:',arg='start')
@@ -81,6 +82,12 @@ def run():
             self.menu=menu
             self.bar.setMenu_(menu)
             if hasattr(self.bar,'setAutosaveName_'): self.bar.setAutosaveName_('ICARUS')   # keeps a ⌘-dragged position
+            try:
+                import appserver
+                self.web=appserver.App(lambda n:self.performSelectorOnMainThread_withObject_waitUntilDone_('runAction:',n,False))
+            except Exception as e:
+                self.web=None
+                with SETUP.open('a') as f: f.write(f'화면 서버 시작 실패 · {type(e).__name__}: {e}\n')
             SHOW.touch()                     # the person just opened the app: show the menu where they can see it
             self.poker=NSTimer.timerWithTimeInterval_target_selector_userInfo_repeats_(0.4,self,'poke:',None,True)
             NSRunLoop.mainRunLoop().addTimer_forMode_(self.poker,NSRunLoopCommonModes)
@@ -98,12 +105,19 @@ def run():
             self.show()
 
         def show(self):
-            if time.time()-getattr(self,'shown_at',0)<1.5: return   # one open → one menu
+            if time.time()-getattr(self,'shown_at',0)<3: return     # one open → one window
             self.shown_at=time.time()
-            self.tick_(None)
-            kit.NSApplication.sharedApplication().activateIgnoringOtherApps_(True)
-            self.menu.popUpMenuPositioningItem_atLocation_inView_(None,kit.NSEvent.mouseLocation(),None)
+            if self.web:
+                import appserver
+                appserver.open_window(self.web.url)
+            else:                                                   # no screen server: the menu at the mouse
+                self.tick_(None)
+                kit.NSApplication.sharedApplication().activateIgnoringOtherApps_(True)
+                self.menu.popUpMenuPositioningItem_atLocation_inView_(None,kit.NSEvent.mouseLocation(),None)
             self.shown_at=time.time()
+
+        def openWeb_(self,sender):
+            self.shown_at=0;self.show()
 
         # Opening an app that is already running does not start a second copy: macOS sends it
         # a "reopen" (and activates it). Both pop the menu at the mouse.
@@ -178,7 +192,7 @@ def run():
 
         def runAction_(self,name):
             if self.action is not None and self.action.poll() is None: return   # one dialog at a time
-            self.action=background('mac.py',name)
+            self.action=background('mac.py',str(name))
             self.ready_at=0
 
         def act_(self,sender):
@@ -194,6 +208,7 @@ def run():
 
         def finish_(self,sender):
             if self.installer: return progress.notify('설치가 끝난 뒤 닫으세요.')
+            if self.web: self.web.close()
             kit.NSApplication.sharedApplication().terminate_(None)
 
     app=kit.NSApplication.sharedApplication()

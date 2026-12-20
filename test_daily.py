@@ -123,6 +123,16 @@ class Daily(unittest.TestCase):
     def test_schedule_file(self):
         import creds,plistlib
         p=plistlib.loads(creds.plist(22,40).encode());self.assertIn('--auto',p['ProgramArguments']);self.assertEqual(len(p['StartCalendarInterval']),5)
+    def test_recursive_loop_reselects_on_rule(self):
+        self.save('US',prices(40,1),US);self.save('KR',prices(30,2)*2000,KR)
+        with patch('matrix.chronos',lambda *a,**k:None): daily.analyze(lambda *a:None,news=False)
+        cfg=json.loads((self.d/'matrix'/'config.json').read_text());self.assertEqual(cfg['apps']['US']['gen'],1)
+        cfg['apps']['US']['data_end']='2000-01-01';(self.d/'matrix'/'config.json').write_text(json.dumps(cfg))
+        with patch('matrix.chronos',lambda *a,**k:None): daily.analyze(lambda *a:None,news=False)
+        cfg=json.loads((self.d/'matrix'/'config.json').read_text())
+        self.assertEqual((cfg['apps']['US']['gen'],cfg['apps']['KR']['gen']),(2,1))
+        self.assertEqual([h['app'] for h in cfg['history']],['US'])
+        led=json.loads((self.d/'matrix'/'ledger.json').read_text());self.assertEqual([e['gen'] for e in led if e['app']=='US'][-1],2)
     def test_recommendations_and_holdings(self):
         self.save('US',prices(40,1),US);self.save('KR',prices(30,2)*2000,KR)
         markets,_=daily.load(lambda *a:None);live=[s for s,ok in zip(markets['US'].syms,markets['US'].live) if ok]
@@ -136,7 +146,10 @@ class Daily(unittest.TestCase):
         h=us['holdings'];self.assertEqual(len(h),1);self.assertIn(h[0]['code'],('buy','hold','watch','sell'));self.assertEqual(h[0]['ret'],20.)
         kr=[e for e in led if e['app']=='KR'][-1]['holdings'];self.assertEqual(kr[0]['code'],'none')
         self.assertEqual(len([e for e in led if e['app']=='ALL'][-1]['holdings']),2)
-        html=Path(out).read_text();self.assertIn('보유 종목',html);self.assertNotIn('<i>x</i>',html)
+        html=Path(out).read_text();self.assertIn('&lt;i&gt;x&lt;/i&gt;',html);self.assertNotIn('<i>x</i>',html)
+        self.assertIn('오늘의 결론',html);self.assertIn('고위험 고수익',html);self.assertIn('재귀 검증 루프',html)
+        t=json.loads((self.d/'matrix'/'today.json').read_text());self.assertIn(t['call']['code'],('go','wait'));self.assertEqual(set(t['loop']),{'US','KR','ALL'})
+        self.assertTrue(us['risky']['picks'] and us['risky']['hot']);self.assertIn(p['gate'],('buy','watch'))
         # an old frozen config without odds gets them added, choice untouched
         for r in cfg['apps']['US']['rows']: r.pop('calib',None)
         frozen=cfg['apps']['US']['cand'];(self.d/'matrix'/'config.json').write_text(json.dumps(cfg))

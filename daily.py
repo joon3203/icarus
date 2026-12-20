@@ -156,6 +156,16 @@ def analyze(say=print,news=True,held=None):
             if (home/f).exists(): (home/f).replace(old/f)
         say(f"판단 규칙이 바뀌어 이전 고정 결과를 {old.name}로 옮기고 새로 검증");cfg=dict(version=VERSION,apps={})
     apps=[a for a in mx.APPS if (a=='ALL' and len(markets)==2) or a in markets]
+    import insight
+    ledger_path=home/'ledger.json';ledger=json.loads(ledger_path.read_text()) if ledger_path.exists() else []
+    ledger=resolve(markets,ledger)
+    for a in list(cfg['apps']):              # recursive check: known outcomes only, rules fixed in insight.py
+        if a not in apps: continue
+        lead=markets['US' if a in ('US','ALL') else 'KR']
+        why=insight.recheck(cfg['apps'][a],lead.dates,ledger,a)
+        if why:
+            insight.retire(cfg,a,why,ledger);say(f'재검증 · {a} 전략 교체 · {why}')
+            progress.stage('재검증',f'{a} · {why}')
     stale=[a for a in apps if a in cfg['apps'] and not any(r.get('calib') for r in cfg['apps'][a]['rows'])]
     if any(a not in cfg['apps'] for a in apps) or stale:
         say('과거 검증 중 (학습 범위 3 × 적용 시장 3 × 보유 기간 × 종목 수)' if not stale else '순위별 과거 승률 계산 중 · 고정된 전략 선택은 그대로')
@@ -169,7 +179,8 @@ def analyze(say=print,news=True,held=None):
                 for r in cfg['apps'][a]['rows']: r.setdefault('calib',new.get((r['cand'],r['H'],r['k'])))
                 continue
             p=mx.choose(rows,a)
-            if p: cfg['apps'][a]=dict(p,frozen=date.today().isoformat(),cut=cut,markets=sorted(markets),rows=[r for r in rows if r['app']==a])
+            if p: cfg['apps'][a]=dict(p,frozen=date.today().isoformat(),cut=cut,markets=sorted(markets),rows=[r for r in rows if r['app']==a],
+                                      gen=cfg.get('gens',{}).get(a,1),data_end=max(m.dates[-1] for m in markets.values()))
         cfg_path.write_text(json.dumps(cfg,ensure_ascii=False,indent=1))
     progress.stage("예측","고정 전략으로 오늘 순위 계산")
     fc=None
@@ -197,8 +208,7 @@ def analyze(say=print,news=True,held=None):
             progress.warn('AI 응답 처리 중단')
             session.failure='응답 처리 실패'
             say(f'AI 판단 중단 {n} · {type(e).__name__}')
-    ledger_path=home/'ledger.json';ledger=json.loads(ledger_path.read_text()) if ledger_path.exists() else []
-    held=held or [];report=[]
+    held=held or [];report=[];looks={};gated={};risk={}
     for a,pk in cfg['apps'].items():
         if any(n not in markets for n in (('US','KR') if a=='ALL' else (a,))): continue
         views=by_horizon.setdefault(pk['H'],{})
@@ -222,6 +232,7 @@ def analyze(say=print,news=True,held=None):
         for n in (('US','KR') if a=='ALL' else (a,)):
             ask(n,top+[(0.,h['market'],h['symbol']) for h in mine if h['market']==n and h['symbol'] in markets[n].syms],pk['H'],markets[n].dates[-1])
         final=ai.combine(top,views)+[(None,n,s) for _,n,s in ranked[len(top):]]
+        looks[a]=insight.outlook(pk,state,ledger,a)
         quant={(n,s) for _,n,s in ranked[:pk['k']]}
         def row(score,n,s):
             m=markets[n];j=m.syms.index(s);q=next(x[0] for x in ranked if x[1]==n and x[2]==s);ss=forward.window(n,m.dates[-1],pk['H'])
@@ -231,6 +242,15 @@ def analyze(say=print,news=True,held=None):
                 features={k:round(float(m.X[-1,j,i]),3) for i,k in enumerate(m.names)},
                 filings=sec.evidence(filings.get(s,[]),m.dates[-1]) if n=='US' else [])
         picks=[row(*x) for x in final[:pk['k']]]
+        for p in picks: p['gate'],p['gate_label']=insight.gate(p,looks[a])
+        gated[a]=picks
+        if a in ('US','KR'):
+            rk=insight.risky(markets[a],ranked,pk['H'],(pk.get('cut') or [None,None])[1])
+            if rk:
+                for x in rk['picks']:
+                    x.update(name=titles[a].get(x['symbol'],''),odds=odds(a,x['symbol']),buy_on=forward.window(a,markets[a].dates[-1],pk['H'])[0],
+                             sell_on=forward.window(a,markets[a].dates[-1],pk['H'])[1],ai=views.get((a,x['symbol'])))
+                risk[a]=rk
         qpicks=[dict(market=n,symbol=s,decided_on=markets[n].dates[-1]) for _,n,s in ranked[:pk['k']]]
         key=max(p['decided_on'] for p in picks) if picks else None
         ledger=[e for e in ledger if not (e['app']==a and e['key']==key)]
@@ -244,7 +264,7 @@ def analyze(say=print,news=True,held=None):
                 odds=o,code=code,label=label,ai=views.get((n,h['symbol'])),
                 when=f"{ss[0]} 시가 검토 · {ss[2]}" if o else '' ))
         paired=forward.record(home,markets,a,ranked,pk['k'],pk['H'],outcome)
-        ledger.append(dict(paired=paired,app=a,key=key,made_at=datetime.now().isoformat(timespec='seconds'),version=VERSION,cand=pk['cand'],active=active,state=state,
+        ledger.append(dict(paired=paired,app=a,key=key,gen=pk.get('gen',1),outlook=looks[a],risky=risk.get(a),made_at=datetime.now().isoformat(timespec='seconds'),version=VERSION,cand=pk['cand'],active=active,state=state,
             H=pk['H'],k=pk['k'],ai=any(p.get('ai') and p['ai'].get('links') for p in picks),research=session.status() if isinstance(session,ai.Research) else {},picks=picks,quant=qpicks,holdings=mh))
         report.append((a,pk['H'],picks,mh))
     if isinstance(session,ai.Research):
@@ -255,7 +275,13 @@ def analyze(say=print,news=True,held=None):
     progress.stage('저장','판단 기록 및 대시보드 작성')
     ledger=resolve(markets,ledger);ledger_path.write_text(json.dumps(ledger,ensure_ascii=False,indent=1))
     import dashboard
-    out=dashboard.write(cfg,ledger,{n:dict(last=m.dates[-1],days=len(m.dates),stocks=int(m.U[-1].sum())) for n,m in markets.items()},home/'dashboard.html')
+    loop={a:insight.loop_state(pk,markets['US' if a in ('US','ALL') else 'KR'].dates,ledger,a) for a,pk in cfg['apps'].items()
+          if all(n in markets for n in (('US','KR') if a=='ALL' else (a,)))}
+    today=dict(call=insight.call(looks,gated),looks=looks,mix=insight.share(gated.get('ALL',[])),loop=loop,history=cfg.get('history',[]),
+               made=datetime.now().isoformat(timespec='seconds'))
+    (home/'today.json').write_text(json.dumps(today,ensure_ascii=False,indent=1))
+    say(f"오늘의 결론 · {today['call']['title']} · {today['call']['why']}")
+    out=dashboard.write(cfg,ledger,{n:dict(last=m.dates[-1],days=len(m.dates),stocks=int(m.U[-1].sum())) for n,m in markets.items()},home/'dashboard.html',today)
     names={'US':'미국','KR':'한국','ALL':'통합'}
     for a,H,picks,mh in report:
         say(f'[{names[a]}] {H}일 보유 · 추천 상위 5 (모델 신호 · 투자 조언 아님)')
@@ -311,7 +337,8 @@ def main(argv):
     if not out:
         progress.fail('자료 부족 · 오늘 분석 시작으로 시세 갱신 필요')
         raise SystemExit('새 분석 결과가 없습니다.')
-    if out and sys.platform=='darwin' and '--quiet' not in argv: __import__('subprocess').run(['open',str(out)])
+    if out and sys.platform=='darwin' and '--quiet' not in argv and not (DIR/'app.url').exists():   # an open ICARUS window reloads itself
+        __import__('subprocess').run(['open',str(out)])
 def guarded(argv):
     import fcntl
     os.umask(0o077)

@@ -49,6 +49,14 @@ if picked is false then return ""
 return item 1 of picked''',title,*options)
 
 
+def open_result():
+    """The live screen when the menu bar app is running, else the saved file."""
+    try:
+        url=(DATA/'app.url').read_text().strip()
+        import appserver;return appserver.open_window(url)
+    except OSError: open_file(DASH)
+
+
 def open_file(p):
     if p.exists(): subprocess.run(['/usr/bin/open',str(p)],check=True)
     else: tell('아직 결과가 없습니다. 먼저 "지금 분석"을 실행하세요.')
@@ -332,7 +340,7 @@ def setup():
 ACTIONS={'start':lambda:start(['--auto']),'analyze':lambda:start(['--analyze']),'toss':toss,'toss-forget':toss_forget,
          'account':account,'account-unlink':account_unlink,'sec':sec,'claude':claude,'ai-off':ai_off,'batches':batches,
          'schedule-on':lambda:schedule(True),'schedule-off':lambda:schedule(False),'migrate':migrate,
-         'migrate-auto':lambda:migrate(True),'cleanup':cleanup,'setup':setup,'first':lambda:(cleanup(),None if creds.saved() else setup()),'manual':manual_window,'result':lambda:open_file(DASH),'log':lambda:open_file(LOG)}
+         'migrate-auto':lambda:migrate(True),'cleanup':cleanup,'setup':setup,'first':lambda:(cleanup(),None if creds.saved() else setup()),'manual':manual_window,'result':open_result,'log':lambda:open_file(LOG)}
 
 
 if __name__=='__main__':
