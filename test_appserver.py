@@ -67,6 +67,8 @@ class Account(Server):
         def api(path, body):
             if path == 'holdings':
                 return dict(items=[dict(marketCountry='KR', symbol='A005930', name='삼성전자', quantity='10', averagePurchasePrice='70000', lastPrice='74500')])
+            if path.startswith('sellable-quantity'):
+                return dict(sellableQuantity='10.5')
             if path.startswith('buying-power'):
                 return dict(currency=path[-3:], cashBuyingPower='1000000')
             if path == 'orders':
@@ -101,6 +103,27 @@ class Account(Server):
         code, v = self.post('/api/order/confirm', dict(token=v['token']))
         self.assertEqual((code, v['id'], len(self.sent)), (200, 'X1', 1))
         self.assertEqual(self.post('/api/order/confirm', dict(token=v.get('token', 'x')))[0], 400)   # no replay
+
+    def test_market_sell(self):
+        sell = dict(action='SELL', market='KR', symbol='005930', quantity='3', orderType='MARKET')
+        code, v = self.post('/api/order/preview', sell)
+        self.assertEqual(code, 200)
+        self.assertIn('시장가', v['summary'])
+        code, v = self.post('/api/order/confirm', dict(token=v['token']))
+        self.assertEqual(code, 200)
+        self.assertEqual({k: x for k, x in self.sent[-1].items() if k != 'clientOrderId'},
+                         dict(symbol='005930', side='SELL', orderType='MARKET', quantity='3'))      # no price is sent
+        self.assertIn('시장가', ''.join(v['orders'].values()))
+        bad = [dict(sell, action='BUY'),                                    # market buys are not offered
+               dict(sell, price='74500'),                                   # Toss rejects a price with MARKET
+               dict(sell, quantity='1.5'),                                  # fractional only for US
+               dict(sell, quantity='11')]                                   # more than sellable
+        for b in bad:
+            self.assertEqual(self.post('/api/order/preview', b)[0], 400, b)
+        code, v = self.post('/api/order/preview', dict(sell, market='US', symbol='NVDA', quantity='0.25'))
+        self.assertEqual(code, 200)
+        self.post('/api/order/confirm', dict(token=v['token']))
+        self.assertEqual(self.sent[-1]['quantity'], '0.25')
 
     def test_blocked_while_analysis_runs(self):
         with patch.object(mac, 'running', lambda: True):

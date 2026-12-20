@@ -280,6 +280,7 @@ dialog#sheet::backdrop{background:#0008}
 .side{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-bottom:8px}.side input{display:none}
 .side label{text-align:center;padding:10px;border-radius:12px;background:var(--soft);font-weight:700;cursor:pointer;color:var(--sub)}
 #sB:checked+label{background:var(--up);color:#fff}#sS:checked+label{background:var(--down);color:#fff}
+.pt label{padding:8px;font-size:13px}#pM:checked+label,#pL:checked+label{background:var(--ink);color:var(--card)}
 .f{display:block;font-size:12.5px;color:var(--sub);margin:8px 0}.f input,.f select{display:block;width:100%;margin-top:4px;font:600 16px inherit;font-family:inherit;padding:11px 12px;border-radius:12px;border:1px solid var(--line);background:var(--soft);color:var(--ink)}
 .wide{width:100%;margin-top:8px;padding:13px}.red{background:var(--up)}
 .sum{white-space:pre-wrap;background:var(--soft);border-radius:12px;padding:12px;font-size:14px}
@@ -351,14 +352,20 @@ var sheet=$('#sheet'),tk=null,timer=null;
 function tick(p,m){if(!isFinite(p)||p<=0)return '';if(m==='US')return p<1?p.toFixed(4):p.toFixed(2);
  var t=p<2000?1:p<5000?5:p<20000?10:p<50000?50:p<200000?100:p<500000?500:1000;return String(Math.round(p/t)*t)}
 function reset(){tk=null;clearInterval(timer);$('#ostep1').hidden=false;$('#ostep2').hidden=true;$('#omsg').textContent='';$('#ogo').disabled=false}
-function openSheet(side,m,s,p,q){$(side==='SELL'?'#sS':'#sB').checked=true;$('#om').value=m||'KR';$('#os').value=s||'';$('#oq').value=q?String(q):'1';$('#op').value=p?tick(Number(p),m):'';reset();sheet.showModal()}
+function market(){return $('#sS').checked&&$('#pM').checked}
+function sync(){var sell=$('#sS').checked;$('#ptype').style.display=sell?'':'none';$('#oplabel').style.display=market()?'none':'';
+ $('#onote').textContent=market()?'시장가: 지금 시장 가격으로 바로 팔려요. 체결 가격은 화면 가격과 조금 다를 수 있어요. 다음 화면에서 한 번 더 확인해야 전송돼요.'
+  :'당일 지정가 주문이에요. 다음 화면에서 한 번 더 확인해야 실제로 전송돼요.';reset()}
+['#sB','#sS','#pM','#pL'].forEach(function(q){$(q).addEventListener('change',sync)});
+function openSheet(side,m,s,p,q){$(side==='SELL'?'#sS':'#sB').checked=true;$('#pM').checked=true;$('#om').value=m||'KR';$('#os').value=s||'';$('#oq').value=q?String(q):'1';$('#op').value=p?tick(Number(p),m):'';sync();sheet.showModal()}
 function post(path,d){return fetch(path,{method:'POST',headers:H(true),body:JSON.stringify(d)}).then(function(r){return r.json()})}
 function preview(d){reset();$('#omsg').textContent='확인 중…';post('/api/order/preview',d).then(function(v){
  if(v.error){$('#omsg').textContent=v.error;return}
  tk=v.token;$('#osum').textContent=v.summary;$('#ostep1').hidden=true;$('#ostep2').hidden=false;$('#omsg').textContent='';
  var n=60;$('#ocnt').textContent=n;timer=setInterval(function(){n--;$('#ocnt').textContent=n;if(n<=0){reset();$('#omsg').textContent='1분이 지나 취소됐어요 · 다시 확인하세요'}},1000)})}
-$('#oprev').onclick=function(){preview({action:document.querySelector('input[name=side]:checked').value,market:$('#om').value,
- symbol:$('#os').value.trim().toUpperCase(),quantity:$('#oq').value.trim(),price:$('#op').value.trim()})};
+$('#oprev').onclick=function(){var d={action:document.querySelector('input[name=side]:checked').value,market:$('#om').value,
+ symbol:$('#os').value.trim().toUpperCase(),quantity:$('#oq').value.trim(),orderType:market()?'MARKET':'LIMIT'};
+ if(!market())d.price=$('#op').value.trim();preview(d)};
 $('#ogo').onclick=function(){if(!tk)return;var t=tk;tk=null;clearInterval(timer);$('#ogo').disabled=true;
  post('/api/order/confirm',{token:t}).then(function(v){reset();$('#omsg').textContent=v.error||('접수됐어요 · 주문번호 '+v.id+' · 체결은 토스에서 확인하세요');loadAcct()})};
 $('#oback').onclick=reset;$('#sclose').onclick=function(){reset();sheet.close()};
@@ -397,11 +404,12 @@ def write(cfg,ledger,markets,path,today=None):
 <dialog id="sheet"><form method="dialog" id="oform">
 <div class="sh"><b id="stitle">주문</b><button type="button" class="ghost x" id="sclose">닫기</button></div>
 <div class="side"><input type="radio" name="side" id="sB" value="BUY" checked><label for="sB">매수</label><input type="radio" name="side" id="sS" value="SELL"><label for="sS">매도</label></div>
+<div class="side pt" id="ptype"><input type="radio" name="pt" id="pM" value="MARKET" checked><label for="pM">시장가 · 바로 매도</label><input type="radio" name="pt" id="pL" value="LIMIT"><label for="pL">지정가</label></div>
 <label class="f">시장<select id="om"><option value="KR">🇰🇷 한국 · 원</option><option value="US">🇺🇸 미국 · 달러</option></select></label>
 <label class="f">종목 코드<input id="os" autocomplete="off" spellcheck="false"></label>
 <label class="f">수량 (주)<input id="oq" inputmode="numeric" value="1"></label>
-<label class="f">지정가<input id="op" inputmode="decimal"></label>
-<p class="fine">당일 지정가 주문이에요. 다음 화면에서 한 번 더 확인해야 실제로 전송돼요.</p>
+<label class="f" id="oplabel">지정가<input id="op" inputmode="decimal"></label>
+<p class="fine" id="onote"></p>
 <div id="ostep1"><button type="button" id="oprev" class="wide">주문 확인</button></div>
 <div id="ostep2" hidden><p id="osum" class="sum"></p><button type="button" id="ogo" class="wide red">실제로 주문하기 · <span id="ocnt">60</span>초</button><button type="button" id="oback" class="wide ghost">돌아가기</button></div>
 <p id="omsg" class="fine"></p></form></dialog>

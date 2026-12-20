@@ -39,7 +39,7 @@ class Desk:
             return f'매수 가능 {amount:,} {cur}'
         r = self.api('sellable-quantity?'+urlencode(dict(symbol=order['symbol'])), None)
         amount = Decimal(r['sellableQuantity'])
-        require(amount.is_finite() and amount >= int(order['quantity']))
+        require(amount.is_finite() and amount >= Decimal(order['quantity']))
         return f'매도 가능 {amount:,}주'
 
     def preview(self, data):
@@ -53,10 +53,19 @@ class Desk:
             require(market in ('US','KR'))
             pattern = r'[A-Z]{1,5}(?:[.-][A-Z])?' if market=='US' else r'(?=.*[0-9])[A-Z0-9]{6}'
             require(re.fullmatch(pattern,symbol))
-            order = dict(symbol=symbol,market=market,side=action,currency='USD' if market=='US' else 'KRW')
+            # MARKET: sells only, no price (Toss rejects one). Fractional only for US market sells, as Toss allows.
+            kind = data.get('orderType','LIMIT')
+            require(kind=='LIMIT' or (kind=='MARKET' and action=='SELL'))
+            order = dict(symbol=symbol,market=market,side=action,currency='USD' if market=='US' else 'KRW',type=kind)
         else:
             order = self.orders[oid].copy()
-        if action!='cancel':
+            require(action=='cancel' or order.get('type','LIMIT')=='LIMIT')
+        if action!='cancel' and order.get('type')=='MARKET':
+            q = data['quantity']
+            require(re.fullmatch('[1-9][0-9]{0,8}',q) or (order['market']=='US' and re.fullmatch(r'(0|[1-9][0-9]{0,8})\.[0-9]{1,6}',q) and Decimal(q)>0))
+            require('price' not in data or data['price'] in ('',None))
+            order.update(quantity=q,price=None)
+        elif action!='cancel':
             q,p = data['quantity'],data['price']
             require(re.fullmatch('[1-9][0-9]{0,8}',q))
             require(re.fullmatch(r'(0|[1-9][0-9]{0,9})(?:\.[0-9]{1,4})?',p))
@@ -73,10 +82,11 @@ class Desk:
         token = secrets.token_urlsafe(24)
         self.pending = token,time.monotonic()+60,order,action,oid
         title = LABEL[order['side']] + (' '+LABEL[action] if oid else '')
-        return dict(token=token,summary=(
-            f"실제 {title} · 계좌 {self.mask} · {order['market']} {order['symbol']}\n"
-            f"{q}주 × 지정가 {p} {order['currency']}\n"
-            f"{'원주문' if action=='cancel' else '예상'} 금액 {Decimal(p)*int(q):,} {order['currency']} (비용 제외)\n{info}"))
+        if p is None:
+            line = f"{q}주 × 시장가 (지금 시장 가격으로 바로 체결)\n장이 닫혀 있으면 토스가 거부할 수 있어요"
+        else:
+            line = f"{q}주 × 지정가 {p} {order['currency']}\n{'원주문' if action=='cancel' else '예상'} 금액 {Decimal(p)*Decimal(q):,} {order['currency']} (비용 제외)"
+        return dict(token=token,summary=f"실제 {title} · 계좌 {self.mask} · {order['market']} {order['symbol']}\n{line}\n{info}")
 
     def confirm(self, data):
         pending,self.pending = self.pending,None
@@ -90,7 +100,9 @@ class Desk:
         else:
             self.capacity(o)
             body.update(clientOrderId=secrets.token_hex(16),symbol=o['symbol'],side=action)
-        if action!='cancel':
+        if action!='cancel' and o.get('type')=='MARKET':
+            body.update(orderType='MARKET',quantity=o['quantity'])
+        elif action!='cancel':
             body.update(orderType='LIMIT',price=o['price'])
             if not oid or o['market']=='KR':
                 body.update(quantity=o['quantity'])
@@ -101,7 +113,7 @@ class Desk:
         require(re.fullmatch('[A-Za-z0-9_-]{1,256}',new))
         if action!='cancel':
             self.orders[new]=o
-        return dict(id=new,orders={k:f"{v['market']} {v['symbol']} {LABEL[v['side']]} {v['quantity']}주 × {v['price']} · {k}" for k,v in self.orders.items()})
+        return dict(id=new,orders={k:f"{v['market']} {v['symbol']} {LABEL[v['side']]} {v['quantity']}주 × {v['price'] or '시장가'} · {k}" for k,v in self.orders.items()})
 
 
 def connect():

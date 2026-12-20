@@ -187,7 +187,7 @@ class App:
     def session_orders(self):
         import manual
         d = getattr(self, 'desk', None)
-        return {k: f"{v['market']} {v['symbol']} {manual.LABEL[v['side']]} {v['quantity']}주 × {v['price']}"
+        return {k: f"{v['market']} {v['symbol']} {manual.LABEL[v['side']]} {v['quantity']}주 × {v['price'] or '시장가'}"
                 for k, v in (d.orders.items() if d else [])}
 
     def order(self, confirming, data):
