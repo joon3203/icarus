@@ -29,6 +29,9 @@ def readiness():
     return bool(creds.saved()),(s['mode']=='claude' and bool(ai.find_claude())),mac.scheduled()
 
 
+SHOW=mac.DATA/'show-menu'
+
+
 def run():
     import AppKit as kit
     from Foundation import NSObject, NSTimer, NSRunLoop, NSRunLoopCommonModes
@@ -77,10 +80,24 @@ def run():
             item('종료 (자동 실행은 계속)','finish:')
             self.menu=menu
             self.bar.setMenu_(menu)
+            if hasattr(self.bar,'setAutosaveName_'): self.bar.setAutosaveName_('ICARUS')   # keeps a ⌘-dragged position
+            SHOW.touch()                     # the person just opened the app: show the menu where they can see it
+            self.poker=NSTimer.timerWithTimeInterval_target_selector_userInfo_repeats_(0.4,self,'poke:',None,True)
+            NSRunLoop.mainRunLoop().addTimer_forMode_(self.poker,NSRunLoopCommonModes)
             self.begin()
             self.tick_(None)
             self.timer=NSTimer.timerWithTimeInterval_target_selector_userInfo_repeats_(2.0,self,'tick:',None,True)
             NSRunLoop.mainRunLoop().addTimer_forMode_(self.timer,NSRunLoopCommonModes)
+
+        def poke_(self,sender):
+            """Opening ICARUS again (Dock, Spotlight, Finder) pops the menu at the mouse,
+            so it works even when the IC icon is hidden behind the notch."""
+            if not SHOW.exists(): return
+            try: SHOW.unlink()
+            except OSError: return
+            self.tick_(None)
+            kit.NSApplication.sharedApplication().activateIgnoringOtherApps_(True)
+            self.menu.popUpMenuPositioningItem_atLocation_inView_(None,kit.NSEvent.mouseLocation(),None)
 
         def begin(self):
             if READY.exists(): self.firstRun()
@@ -179,6 +196,6 @@ if __name__=='__main__':
     one=(mac.DATA/'menubar.lock').open('a')
     try: fcntl.flock(one,fcntl.LOCK_EX|fcntl.LOCK_NB)      # held until this process ends: only one menu bar
     except BlockingIOError:
-        progress.notify('이미 실행 중 · 화면 위 메뉴 막대의 IC를 누르세요')
+        SHOW.touch()                                       # the running one pops its menu at the mouse
         sys.exit(0)
     run()
